@@ -2,13 +2,16 @@
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
 from aenea_contracts import IncomingMessage, MessageKey, StoreResult
 
-SCHEMA_VERSION = 2
+from .outbox import SQLiteOutbox, create_schema, validate_schema
+
+SCHEMA_VERSION = 3
 BUSY_TIMEOUT_SECONDS = 0.5
 
 
@@ -68,6 +71,7 @@ class SQLiteInbox:
         self._connection.execute(f"PRAGMA busy_timeout = {max(0, int(timeout * 1000))}")
         try:
             self._initialize()
+            self.outbox = SQLiteOutbox(self._connection)
         except BaseException:
             self._connection.close()
             raise
@@ -104,6 +108,7 @@ class SQLiteInbox:
                     )"""
                 )
                 self._create_dispatch_table()
+                create_schema(self._connection)
                 self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 self._connection.execute("COMMIT")
             except BaseException:
@@ -112,7 +117,9 @@ class SQLiteInbox:
                 raise
             return
         expected_tables = {"messages"} if version == 1 else {"messages", "agent_dispatches"}
-        if version not in (1, SCHEMA_VERSION) or tables != expected_tables:
+        if version == 3:
+            expected_tables.add("outbox")
+        if version not in (1, 2, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()
         expected = {
@@ -137,6 +144,7 @@ class SQLiteInbox:
             self._connection.execute("BEGIN IMMEDIATE")
             try:
                 self._create_dispatch_table()
+                create_schema(self._connection)
                 self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 self._connection.execute("COMMIT")
             except BaseException:
@@ -155,6 +163,26 @@ class SQLiteInbox:
             }
             if {row[1]: (row[2].upper(), row[3], row[5]) for row in schema} != expected_dispatch:
                 raise SchemaVersionError("Unsupported agent_dispatches table")
+
+        if version == 2:
+            with self.transaction():
+                create_schema(self._connection)
+                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        validate_schema(self._connection)
+
+    @contextmanager
+    def transaction(self):
+        """A short shared state + Outbox transaction. Never await network inside it."""
+        if self._connection.in_transaction:
+            raise RuntimeError("Nested transactions are not supported")
+        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield self._connection
+            self._connection.execute("COMMIT")
+        except BaseException:
+            if self._connection.in_transaction:
+                self._connection.execute("ROLLBACK")
+            raise
 
     def _create_dispatch_table(self) -> None:
         self._connection.execute(
@@ -249,7 +277,13 @@ class SQLiteInbox:
         return StoreResult(message.key, status)
 
     def pending_dispatches(
-        self, source_account_id: int, chat_id: int, *, limit: int = 100
+        self,
+        source_account_id: int,
+        chat_id: int,
+        *,
+        limit: int = 100,
+        sender_id: int | None = None,
+        topic_id=...,
     ) -> list[IncomingMessage]:
         """A saved message without a terminal routing result is pending work."""
         if limit <= 0:
@@ -258,16 +292,22 @@ class SQLiteInbox:
         # This synchronous query can increasingly block Reader as history grows.
         # Before large-history recovery, add a local enqueue sequence/cursor or pending queue,
         # preserving unfinished work on failure; Telegram message_id is not an ingestion cursor.
-        rows = self._connection.execute(
-            """SELECT m.* FROM messages m
+        query = """SELECT m.* FROM messages m
                LEFT JOIN agent_dispatches d
                  ON m.source=d.source AND m.source_account_id=d.source_account_id
                  AND m.chat_id=d.chat_id AND m.message_id=d.message_id
                WHERE m.source='telegram' AND m.source_account_id=? AND m.chat_id=?
-                 AND d.message_id IS NULL
-               ORDER BY m.rowid LIMIT ?""",
-            (source_account_id, chat_id, limit),
-        ).fetchall()
+                 AND d.message_id IS NULL"""
+        params = [source_account_id, chat_id]
+        if sender_id is not None:
+            query += " AND m.sender_id=?"
+            params.append(sender_id)
+        if topic_id is not Ellipsis:
+            query += " AND m.topic_id IS ?"
+            params.append(topic_id)
+        query += " ORDER BY m.rowid LIMIT ?"
+        params.append(limit)
+        rows = self._connection.execute(query, params).fetchall()
         return [
             IncomingMessage(
                 **{
@@ -279,7 +319,7 @@ class SQLiteInbox:
             for row in rows
         ]
 
-    def record_dispatch(self, key: MessageKey, result: dict) -> bool:
+    def record_dispatch(self, key: MessageKey, result: dict, *, actions=()) -> bool:
         """Commit one terminal result before emitting its local receipt."""
         payload = _canonical_json(result)
         self._connection.execute("BEGIN IMMEDIATE")
@@ -299,6 +339,9 @@ class SQLiteInbox:
                 ),
             )
             recorded = cursor.rowcount == 1
+            if recorded:
+                for action in actions:
+                    self.outbox.enqueue(action)
             self._connection.execute("COMMIT")
         except BaseException:
             if self._connection.in_transaction:

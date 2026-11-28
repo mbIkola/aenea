@@ -3,15 +3,12 @@
 import argparse
 import asyncio
 import json
-import logging
 import os
 from dataclasses import asdict
 
-from .agent import RaidSLAgent, RaidSLRunError
-from .catalog import load_fixture_services
-from .catalog_cli import CatalogCLISettings, CatalogCLITools
-from .config import ConfigurationError, load_model_config
-from .runtime_tools import FixtureTools
+from .agent import RaidSLRunError
+from .bootstrap import load_agent
+from .config import ConfigurationError
 
 
 def main() -> None:
@@ -23,27 +20,14 @@ def main() -> None:
     ask = commands.add_parser("ask", help="Передать явно заданный ручной вопрос модели")
     ask.add_argument("--question", required=True)
     args = parser.parse_args()
-    # Do not inherit diagnostic logging that could dump SDK HTTP requests or tool inputs.
-    for name in ("openai", "openai.agents", "httpx", "httpx2", "httpcore", "httpcore2"):
-        logger = logging.getLogger(name)
-        logger.handlers = [logging.NullHandler()]
-        logger.propagate = False
-        logger.disabled = True
     try:
-        config = load_model_config(os.environ)
-        backend = os.environ.get("RAIDSL_CATALOG_BACKEND", "fixture")
-        if backend == "fixture":
-            tools = FixtureTools(*load_fixture_services())
-        elif backend == "cli":
-            tools = CatalogCLITools(CatalogCLISettings.from_env(os.environ))
-        else:
-            raise ConfigurationError("RAIDSL_CATALOG_BACKEND должен быть fixture либо cli.")
+        agent = load_agent(os.environ)
         question = (
             args.question
             if args.command == "ask"
             else (f"Дайте таланты на персонажа {args.character}. Режим: {args.mode}.")
         )
-        result = asyncio.run(RaidSLAgent(config, tools).run(question))
+        result = asyncio.run(agent.run(question))
         print(json.dumps(asdict(result), ensure_ascii=True), flush=True)
     except KeyboardInterrupt:
         raise SystemExit(130) from None

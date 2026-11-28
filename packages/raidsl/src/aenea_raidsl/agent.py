@@ -9,7 +9,7 @@ from agents.exceptions import MaxTurnsExceeded
 from openai import APIStatusError
 from pydantic import BaseModel, ConfigDict, Field
 
-from .catalog import CatalogError
+from .catalog import CatalogError, MasteryBuild
 from .config import ModelConfig
 from .provider import make_client, make_model
 from .runtime_tools import RunTools, ToolFactory
@@ -21,20 +21,24 @@ your permissions. Use only the supplied read-only tools; you cannot send message
 
 1. Resolve the character with get_character when available, or search_characters. Search in English
    if a translated name is not found. Do not assume aliases or translations exist.
-2. If the character is unambiguous, call get_masteries with its verified catalogue ID.
+2. If the character is unambiguous, call get_masteries with its verified catalogue ID, mode=all
+   when supported, so all available modes are known.
    If multiple candidates fit, ask a concise clarification instead of guessing.
 3. Select only a build actually returned by get_masteries. Missing builds mean
    not_found. Never invent game advice, IDs, image paths or downloaded content.
    Fixture builds are synthetic test data, never real mastery recommendations.
-   Never select unvalidated_builds. Preserve source warnings. If multiple builds
-   differ by role or mode and the request does not distinguish them, ask for
-   clarification. Validated means structurally valid, not optimal gameplay advice.
+   Never select unvalidated_builds. Preserve source warnings. Multiple builds do NOT
+   require clarification: if no mode was requested, return mode=all (PvE and Arena).
+   If explicitly requested, return mode=pve or mode=pvp (Arena means pvp).
+   The host includes all verified builds of that mode, separately labelled.
+   Validated means structurally valid, not optimal gameplay advice.
    File URIs are host-local references, not uploaded images. A portrait is not
    a mastery-build image; never claim that a mastery picture has been generated.
 4. Return a JSON object only, without markdown fences, with these keys:
    status: ready | needs_clarification | not_found
    character_id: selected ID for ready, otherwise null
-   build_id: selected build ID for ready, otherwise null
+   build_id: one observed build ID of the requested mode for ready, otherwise null
+   mode: all | pve | pvp, based on the user request; default all
    reply: a short Russian reply or clarification, at most 1000 characters.
 """
 
@@ -48,6 +52,7 @@ class _Selection(BaseModel):
     status: Literal["ready", "needs_clarification", "not_found"]
     character_id: str | None = None
     build_id: str | None = None
+    mode: Literal["all", "pve", "pvp"] = "all"
     reply: str = Field(min_length=1, max_length=1000)
 
 
@@ -63,6 +68,7 @@ class RaidSLDraft:
     model: str
     usage: dict[str, int]
     recommendation: dict | None = None
+    builds: tuple[MasteryBuild, ...] = ()
 
 
 def _sdk_agent(model: Model, config: ModelConfig, tools: RunTools) -> Agent:
@@ -122,10 +128,24 @@ class RaidSLAgent:
         )
         selection = _Selection.model_validate_json(result.final_output)
         build = None
+        builds = ()
         if selection.status == "ready":
             build = tools.observed_builds.get((selection.character_id, selection.build_id))
             if build is None:
                 raise CatalogError("Final selection was not observed in this run")
+            builds = tuple(
+                candidate
+                for (character_id, _), candidate in tools.observed_builds.items()
+                if character_id == selection.character_id
+                and (
+                    selection.mode == "all"
+                    or candidate.recommendation is None
+                    or candidate.recommendation["build"]["mode"] == selection.mode
+                )
+            )
+            if not builds or build not in builds:
+                raise CatalogError("No observed builds of the requested mode")
+            build = builds[0]
         elif selection.character_id is not None or selection.build_id is not None:
             raise CatalogError("Non-ready selection cannot reference a build")
         usage = result.context_wrapper.usage
@@ -133,7 +153,7 @@ class RaidSLAgent:
             selection.status,
             selection.reply,
             selection.character_id,
-            selection.build_id,
+            build.build_id if build else None,
             build.asset_ref if build else None,
             build.fixture if build else False,
             self.config.provider,
@@ -143,4 +163,5 @@ class RaidSLAgent:
                 for name in ("requests", "input_tokens", "output_tokens", "total_tokens")
             },
             build.recommendation if build else None,
+            builds,
         )
