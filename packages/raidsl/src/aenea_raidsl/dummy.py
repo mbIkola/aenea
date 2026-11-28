@@ -1,15 +1,13 @@
 """Dummy RaidSL: declare interests, claim a message, and deliberately ignore it."""
 
-from aenea_agents.contracts import AgentDescriptor, AgentResult, Card, IgnoreAction
+from aenea_agents.contracts import AgentResult, Card, IgnoreAction
 from aenea_contracts import IncomingMessage
+
+from .descriptor import DESCRIPTOR
 
 
 class DummyRaidSLAgent:
-    descriptor = AgentDescriptor(
-        agent_id="raidsl",
-        description="Запросы талантов RAID: Shadow Legends; dummy без игровой логики.",
-        trigger_phrases=("дайте таланты", "подскажите таланты", "таланты на", "таланты для"),
-    )
+    descriptor = DESCRIPTOR
 
     def handle(self, message: IncomingMessage) -> AgentResult:
         return AgentResult(
