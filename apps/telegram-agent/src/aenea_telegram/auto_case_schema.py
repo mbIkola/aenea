@@ -56,3 +56,39 @@ def create_case_schema(db: sqlite3.Connection) -> None:
            ON auto_case_events (case_id) WHERE kind='high_priority'"""
     )
     db.execute("CREATE INDEX auto_case_events_case ON auto_case_events (case_id)")
+
+
+def create_case_queue(db: sqlite3.Connection) -> None:
+    db.execute(
+        """CREATE TABLE auto_case_pending (
+            source TEXT NOT NULL,
+            source_account_id INTEGER NOT NULL,
+            chat_id INTEGER NOT NULL,
+            message_id INTEGER NOT NULL,
+            last_attempt_at TEXT,
+            PRIMARY KEY (source, source_account_id, chat_id, message_id),
+            FOREIGN KEY (source, source_account_id, chat_id, message_id)
+                REFERENCES messages (source, source_account_id, chat_id, message_id)
+        )"""
+    )
+    db.execute(
+        """CREATE INDEX auto_case_pending_order ON auto_case_pending
+               (source, source_account_id, chat_id, last_attempt_at, message_id)"""
+    )
+    db.execute(
+        """CREATE TRIGGER auto_case_enqueue AFTER INSERT ON messages
+           WHEN NEW.source='telegram' AND NEW.source_account_id>0 AND NEW.chat_id<0
+           BEGIN
+               INSERT INTO auto_case_pending (source, source_account_id, chat_id, message_id)
+                   VALUES (NEW.source, NEW.source_account_id, NEW.chat_id, NEW.message_id);
+           END"""
+    )
+    db.execute(
+        """INSERT INTO auto_case_pending
+               (source, source_account_id, chat_id, message_id, last_attempt_at)
+           SELECT m.source, m.source_account_id, m.chat_id, m.message_id, r.processed_at
+           FROM messages m
+           LEFT JOIN auto_service_results r USING (source, source_account_id, chat_id, message_id)
+           WHERE m.source='telegram' AND m.source_account_id>0 AND m.chat_id<0
+             AND (r.outcome IS NULL OR r.outcome='model_error')"""
+    )

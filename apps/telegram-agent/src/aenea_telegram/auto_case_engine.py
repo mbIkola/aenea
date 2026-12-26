@@ -92,13 +92,12 @@ class AutoCaseEngine:
                     error = failure
 
             with self.inbox.transaction() as db:
-                finalized = db.execute(
-                    """SELECT 1 FROM auto_service_results
-                       WHERE (source, source_account_id, chat_id, message_id)=(?, ?, ?, ?)
-                         AND outcome!='model_error'""",
+                pending = db.execute(
+                    """SELECT 1 FROM auto_case_pending
+                       WHERE (source, source_account_id, chat_id, message_id)=(?, ?, ?, ?)""",
                     key,
                 ).fetchone()
-                if finalized or self._parent(db, key) != parent:
+                if pending is None or self._parent(db, key) != parent:
                     # Another worker finished this message or changed the reply context.
                     continue
                 receipts.append(self._save(db, key, case_id, decision, error))
@@ -107,21 +106,17 @@ class AutoCaseEngine:
     @staticmethod
     def _next_message(db, account_id, chat_id, attempted):
         placeholders = ", ".join("?" for _ in attempted)
+        # Keep the indexed pending queue as the outer loop, with point lookups in Inbox.
         return db.execute(
-            f"""SELECT m.source, m.message_id, m.sender_id, m.text FROM messages m
-                LEFT JOIN auto_service_results r USING (source, source_account_id,
-                                                       chat_id, message_id)
-                WHERE m.source='telegram' AND m.source_account_id=? AND m.chat_id=?
-                  AND (r.outcome IS NULL OR r.outcome='model_error')
-                  AND m.message_id NOT IN ({placeholders})
+            f"""SELECT q.source, q.message_id, m.sender_id, m.text
+                FROM auto_case_pending q
+                CROSS JOIN messages m USING (source, source_account_id, chat_id, message_id)
+                WHERE q.source='telegram' AND q.source_account_id=? AND q.chat_id=?
+                  AND q.message_id NOT IN ({placeholders})
                   AND NOT EXISTS (
-                      SELECT 1 FROM messages parent
-                      LEFT JOIN auto_service_results previous USING (
-                          source, source_account_id, chat_id, message_id)
-                      WHERE {_LOCAL_REPLY}
-                        AND (previous.outcome IS NULL OR previous.outcome='model_error')
+                      SELECT 1 FROM auto_case_pending parent WHERE {_LOCAL_REPLY}
                   )
-                ORDER BY r.outcome IS NOT NULL, r.processed_at, m.message_id LIMIT 1""",
+                ORDER BY q.last_attempt_at, q.message_id LIMIT 1""",
             (account_id, chat_id, *attempted),
         ).fetchone()
 
@@ -190,6 +185,18 @@ class AutoCaseEngine:
                 now,
             ),
         )
+        if error is None:
+            db.execute(
+                """DELETE FROM auto_case_pending
+                   WHERE (source, source_account_id, chat_id, message_id)=(?, ?, ?, ?)""",
+                key,
+            )
+        else:
+            db.execute(
+                """UPDATE auto_case_pending SET last_attempt_at=?
+                   WHERE (source, source_account_id, chat_id, message_id)=(?, ?, ?, ?)""",
+                (now, *key),
+            )
         if notify:
             db.execute(
                 """INSERT INTO auto_case_events (case_id, kind, message_id, created_at)

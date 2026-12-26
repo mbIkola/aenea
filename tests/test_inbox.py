@@ -42,6 +42,8 @@ def message(**overrides):
 
 
 def remove_case_tables(db):
+    db.execute("DROP TRIGGER auto_case_enqueue")
+    db.execute("DROP TABLE auto_case_pending")
     db.execute("DROP TABLE auto_case_events")
     db.execute("DROP TABLE auto_service_results")
     db.execute("DROP TABLE auto_cases")

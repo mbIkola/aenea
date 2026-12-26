@@ -9,10 +9,10 @@ from typing import Protocol
 
 from aenea_contracts import IncomingMessage, MessageKey, StoreResult
 
-from .auto_case_schema import CASE_TABLES, create_case_schema
+from .auto_case_schema import CASE_TABLES, create_case_queue, create_case_schema
 from .outbox import SQLiteOutbox, create_schema, migrate_v3, validate_schema
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 BUSY_TIMEOUT_SECONDS = 0.5
 
 
@@ -111,14 +111,17 @@ class SQLiteInbox:
             self._create_dispatch_table()
             create_schema(self._connection)
             create_case_schema(self._connection)
+            create_case_queue(self._connection)
             self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             return
         expected_tables = {"messages"} if version == 1 else {"messages", "agent_dispatches"}
-        if version in (3, 4, 5, SCHEMA_VERSION):
+        if version in (3, 4, 5, 6, SCHEMA_VERSION):
             expected_tables.add("outbox")
-        if version == SCHEMA_VERSION:
+        if version in (6, SCHEMA_VERSION):
             expected_tables.update(CASE_TABLES)
-        if version not in (1, 2, 3, 4, 5, SCHEMA_VERSION) or tables != expected_tables:
+        if version == SCHEMA_VERSION:
+            expected_tables.add("auto_case_pending")
+        if version not in (1, 2, 3, 4, 5, 6, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()
         expected = {
@@ -171,8 +174,10 @@ class SQLiteInbox:
                    )"""
             )
         validate_schema(self._connection)
-        if version < SCHEMA_VERSION:
+        if version < 6:
             create_case_schema(self._connection)
+        if version < SCHEMA_VERSION:
+            create_case_queue(self._connection)
             self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @contextmanager

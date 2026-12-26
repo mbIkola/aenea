@@ -191,6 +191,66 @@ class CaseEngineTests(unittest.IsolatedAsyncioTestCase):
         [card] = self.engine.list_cases()
         self.assertEqual(len(self.engine.get_case(card["case_id"])["events"]), 1)
 
+    async def test_batch_work_does_not_scale_with_completed_chat_history(self):
+        with self.inbox.transaction() as db:
+            db.execute("DROP TRIGGER IF EXISTS auto_case_enqueue")
+            db.execute("DROP TABLE IF EXISTS auto_case_pending")
+            db.execute(
+                """WITH RECURSIVE history(id) AS (
+                       VALUES (1) UNION ALL SELECT id+1 FROM history WHERE id<5000
+                   )
+                   INSERT INTO messages (source, source_account_id, chat_id, message_id, text,
+                                         sent_at, received_at, metadata_version, metadata_json)
+                   SELECT 'telegram', 11, -10022, id, ?, '', '', 1, '{}' FROM history""",
+                (OTHER,),
+            )
+            db.execute(
+                """INSERT INTO auto_service_results (source, source_account_id, chat_id,
+                          message_id, outcome, processed_at)
+                   SELECT source, source_account_id, chat_id, message_id, 'skipped', ''
+                   FROM messages"""
+            )
+            db.execute("PRAGMA user_version=6")
+        self.reopen()
+        await self.save(5001, DIRECT)
+        steps = 0
+
+        def count_steps():
+            nonlocal steps
+            steps += 100
+            return 0
+
+        db = self.inbox._connection
+        db.set_progress_handler(count_steps, 100)
+        try:
+            results = self.process()
+        finally:
+            db.set_progress_handler(None, 0)
+        self.assertEqual([r["message_id"] for r in results], [5001])
+        self.assertLess(steps, 5000)
+
+    async def test_version_six_migration_preserves_retries_and_reply_dependencies(self):
+        self.responses[PROBLEM] = TimeoutError()
+        await self.save(1, PROBLEM)
+        self.assertEqual(self.process()[0]["outcome"], "model_error")
+        await self.save(2, REPLY, reply=1)
+        await self.save(3, OTHER)
+        with self.inbox.transaction() as db:
+            db.execute("DROP TRIGGER auto_case_enqueue")
+            db.execute("DROP TABLE auto_case_pending")
+            db.execute("PRAGMA user_version=6")
+        self.reopen()
+        self.responses[PROBLEM] = ORDINARY
+        results = self.process()
+        self.assertEqual(
+            [(r["message_id"], r["outcome"]) for r in results],
+            [(3, "skipped"), (1, "opened"), (2, "promoted")],
+        )
+        self.assertEqual(self.process(), [])
+        [case] = self.engine.list_cases()
+        [event] = self.engine.get_case(case["case_id"])["events"]
+        self.assertEqual((event["kind"], event["message_id"]), ("high_priority", 2))
+
     async def test_version_five_migration_preserves_saved_messages_and_dispatches(self):
         item = message(message_id=1, text=DIRECT)
         await self.inbox.accept(item)
