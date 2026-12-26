@@ -24,3 +24,27 @@ jobs:
       - run: uv run --locked --package aenea-telegram-agent aenea-telegram --help
       - run: uv run --locked --package aenea-telegram-agent aenea-telegram --version
       - run: uv build --all-packages
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.18"
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: uv sync --locked --all-packages --python 3.13
+      - run: rustup update stable --no-self-update
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run tauri build -- --debug --no-bundle --ci
+        working-directory: apps/desktop
+      - run: cargo +stable test --locked
+        working-directory: apps/desktop/src-tauri
