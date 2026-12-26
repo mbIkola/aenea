@@ -47,10 +47,46 @@ fn runtime_running(state: tauri::State<'_, Mutex<Runtime>>) -> bool {
     }
 }
 
+#[tauri::command]
+fn open_original(url: String) -> Result<(), String> {
+    // Only internal Telegram links built from numeric IDs can leave the WebView.
+    let valid = url.strip_prefix("https://t.me/c/").is_some_and(|path| {
+        let ids: Vec<_> = path.split('/').collect();
+        matches!(ids.len(), 2 | 3)
+            && ids.iter().all(|id| {
+                !id.is_empty() && id.len() <= 19 && id.bytes().all(|byte| byte.is_ascii_digit())
+            })
+    });
+    if !valid {
+        return Err("Некорректная ссылка Telegram.".into());
+    }
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("/usr/bin/open");
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command
+        .arg(url)
+        .status()
+        .ok()
+        .filter(|status| status.success())
+        .map(|_| ())
+        .ok_or_else(|| "Не удалось открыть ссылку Telegram.".into())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(Runtime::default()))
-        .invoke_handler(tauri::generate_handler![queue_request, runtime_running])
+        .invoke_handler(tauri::generate_handler![
+            queue_request,
+            runtime_running,
+            open_original
+        ])
         .build(tauri::generate_context!())
         .expect("failed to build Aenea Desktop")
         .run(|app, event| {

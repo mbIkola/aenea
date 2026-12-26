@@ -115,3 +115,26 @@ h1 { font-size: 1.2rem; line-height: 1.2; }
 }
 .primary { background: #205742; border-color: #205742; color: #fff; font-weight: 650; }
 .primary:hover:not(:disabled) { background: #174531; }
+.tabs, .source-actions, .model-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tabs button { color: inherit; background: transparent; border-color: transparent; }
+.tabs button:hover, .tabs button[aria-pressed="true"] { background: #315144; }
+.original { margin-top: 12px; }
+.sources { display: block; overflow: auto; padding: 24px; }
+.source-panel {
+  max-width: 840px; margin: 0 auto; padding: 24px; border: 1px solid #dae2d9;
+  border-radius: 12px; background: #fff; display: grid; gap: 14px;
+}
+.source-panel fieldset { min-width: 0; border: 1px solid #dae2d9; border-radius: 8px; }
+.source-panel legend { font-weight: 650; }
+.source-panel summary { cursor: pointer; }
+.source-panel label { display: flex; gap: 8px; align-items: center; }
+.source-panel :is(input:not([type="checkbox"]), select) {
+  border: 1px solid #ccd8cf; border-radius: 6px; padding: 6px; color: inherit; font: inherit;
+}
+.source-panel :is(details, fieldset) p { margin-top: 8px; }
+.group-list { padding: 0; margin: 8px 0 0; list-style: none; }
+.group-list li {
+  border-top: 1px solid #e4ebe3; padding: 8px 0; display: flex; flex-wrap: wrap;
+  justify-content: space-between; gap: 8px;
+}
+.model-errors { margin: 0; color: #74271e; }

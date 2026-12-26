@@ -84,3 +84,16 @@ class DesktopRuntimeTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(json.loads(result.stdout)["ok"])
         self.assertFalse(self.db.exists())
+
+    def test_create_work_db_and_isolate_demo_db(self):
+        result = self.invoke("serve", "--create-work-db", input_text='{"op":"list_cases"}\n')
+        self.assertTrue(self.db.is_file())
+        self.assertEqual(json.loads(result.stdout.splitlines()[1])["data"]["cases"], [])
+        work_as_demo = self.invoke("serve", "--demo", input_text="", check=False)
+        self.assertNotEqual(work_as_demo.returncode, 0)
+        self.db.unlink()
+        self.invoke("seed-demo")
+        demo_as_work = self.invoke("serve", input_text="", check=False)
+        self.assertNotEqual(demo_as_work.returncode, 0)
+        [sources] = self.request({"op": "sources"}, demo=True)
+        self.assertFalse(sources["ok"])
