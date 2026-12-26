@@ -1,0 +1,58 @@
+{"id": "ru-01", "language": "ru", "expected": "high", "text": "Народ, есть у кого человек с ямой на юге Базеля? Надо на Фабии выхлоп переварить."}
+{"id": "ru-02", "language": "ru", "expected": "high", "text": "Посоветуйте СТО, где нормально ремонтируют дизель."}
+{"id": "ru-03", "language": "ru", "expected": "high", "text": "Шкода, походу помпа умерла. Кто заберёт сегодня и поменяет?"}
+{"id": "ru-04", "language": "ru", "expected": "ordinary", "text": "Такая фигня: на кочках слева бухает, а на ровной тишина. Что первым смотреть?"}
+{"id": "ru-05", "language": "ru", "expected": "ordinary", "text": "Машина не заводится! Очень срочно, через час экзамен, куда копать самому?"}
+{"id": "ru-06", "language": "ru", "expected": "ordinary", "text": "Не ищу мастера, сначала сам разберусь: свечи залиты, что проверить дальше?"}
+{"id": "ru-07", "language": "ru", "expected": "skip", "text": "Ищу мастера по ремонту стиралок. У нас в подъезде кто-то таким занимается?"}
+{"id": "ru-08", "language": "ru", "expected": "skip", "text": "Могу поменять вам тормозные колодки, пишите за ценами."}
+{"id": "ru-09", "language": "ru", "expected": "skip", "text": "Кто-то вчера спрашивал «Кто заменит сцепление?» — автор отписался, что всё уже сделал."}
+{"id": "ru-10", "language": "ru", "expected": "skip", "text": "Кстати, вчера получил права. Спасибо всем, кто болел за меня!"}
+{"id": "uk-01", "language": "uk", "expected": "high", "text": "Є у Львові хтось тямущий по коробках? На Октавії третя вилітає, хочу віддати в ремонт."}
+{"id": "uk-02", "language": "uk", "expected": "high", "text": "Підкажіть СТО біля Теремків, де нормально зроблять розвал."}
+{"id": "uk-03", "language": "uk", "expected": "high", "text": "Народ, хто візьметься сьогодні глянути мій бус? Можу під'їхати після шостої."}
+{"id": "uk-04", "language": "uk", "expected": "ordinary", "text": "На холодну троїть аж ковбасить, прогріється — норм. З чого почати перевірку?"}
+{"id": "uk-05", "language": "uk", "expected": "ordinary", "text": "Рятуйте, автівка заглохла, стартер крутить, чим самому перевірити, чи є іскра?"}
+{"id": "uk-06", "language": "uk", "expected": "ordinary", "text": "На Тойоті після ями кермо стало трохи криво, веде вправо."}
+{"id": "uk-07", "language": "uk", "expected": "skip", "text": "Робимо ходову і міняємо мастило, є вікна на завтра, ціни в приват."}
+{"id": "uk-08", "language": "uk", "expected": "skip", "text": "Дякую за контакти СТО, вже домовилися, більше нікого не шукаю."}
+{"id": "uk-09", "language": "uk", "expected": "skip", "text": "Хто зможе замінити камеру на велосипеді? Потрібно до вихідних."}
+{"id": "uk-10", "language": "uk", "expected": "skip", "text": "Куплю два літні колеса на 16, без гриж, сам заберу."}
+{"id": "en-01", "language": "en", "expected": "high", "text": "Can anyone recommend a decent mechanic for a weird AC rattle?"}
+{"id": "en-02", "language": "en", "expected": "high", "text": "My van's stuck in the driveway. Anyone round Leeds do call-outs for a no-start?"}
+{"id": "en-03", "language": "en", "expected": "high", "text": "Anyone got a slot this Friday to sort the tracking on my Civic?"}
+{"id": "en-04", "language": "en", "expected": "ordinary", "text": "Oil light flickers only when idling at the lights. Any idea what to check first?"}
+{"id": "en-05", "language": "en", "expected": "ordinary", "text": "Car won't start and I need it NOW. How do I check the starter relay myself?"}
+{"id": "en-06", "language": "en", "expected": "ordinary", "text": "Can anyone diagnose why my car bogs down from this description? Just asking here."}
+{"id": "en-07", "language": "en", "expected": "skip", "text": "Looking for a garage with room to park a Transit over winter."}
+{"id": "en-08", "language": "en", "expected": "skip", "text": "Need a mechanic? Send us a DM, we've got two service slots left."}
+{"id": "en-09", "language": "en", "expected": "skip", "text": "I was looking for a mechanic last week. Got sorted on Monday, cheers."}
+{"id": "en-10", "language": "en", "expected": "skip", "text": "Anybody know a mechanic for a sewing machine from the 70s?"}
+{"id": "de-01", "language": "de", "expected": "high", "text": "Kennt wer im Raum Köln eine Werkstatt, die sich mit alten Dieseln auskennt?"}
+{"id": "de-02", "language": "de", "expected": "high", "text": "Hat morgen jemand Zeit, bei meinem Golf das Radlager zu tauschen?"}
+{"id": "de-03", "language": "de", "expected": "high", "text": "Mein Wagen springt nicht an. Suche jemanden, der vor Ort nachschaut, Nähe Ulm."}
+{"id": "de-04", "language": "de", "expected": "ordinary", "text": "Beim Bremsen ruckelt mein Lenkrad wie blöd. Scheiben oder eher was anderes?"}
+{"id": "de-05", "language": "de", "expected": "ordinary", "text": "Hilfe, ich muss gleich los: Motor wird heiß, was kann ich selber prüfen?"}
+{"id": "de-06", "language": "de", "expected": "ordinary", "text": "Die rote Öllampe flackert im Leerlauf, sobald ich Gas gebe ist sie aus."}
+{"id": "de-07", "language": "de", "expected": "skip", "text": "Bremsenservice ab 99 Euro, freie Termine am Samstag. Meldet euch!"}
+{"id": "de-08", "language": "de", "expected": "skip", "text": "Werkstatt gefunden, Termin steht schon. Danke für die Tipps!"}
+{"id": "de-09", "language": "de", "expected": "skip", "text": "Suche eine Garage zur Miete, damit mein Auto im Winter trocken steht."}
+{"id": "de-10", "language": "de", "expected": "skip", "text": "Kennt jemand einen guten Elektriker für unseren Sicherungskasten?"}
+{"id": "gsw-01", "language": "gsw", "expected": "high", "text": "Kennt öpper e gueti Garage i de Nöchi vo Bärn, wo mer d Bremsene macht?"}
+{"id": "gsw-02", "language": "gsw", "expected": "high", "text": "Mini Karre springt nüm aa. Gäb's öpper, wo hüt uf Winterthur cho und luege chönnt?"}
+{"id": "gsw-03", "language": "gsw", "expected": "high", "text": "Wär hätt morn Ziit, mir bim Polo s Radlager z wächsle?"}
+{"id": "gsw-04", "language": "gsw", "expected": "ordinary", "text": "Mini Karre rucklet bim Aafahre. Was würdet dir sälber zersch prüefe?"}
+{"id": "gsw-05", "language": "gsw", "expected": "ordinary", "text": "Hilfe, i muess glii furt, de Motor wird bombenheiss. Was chan i sälber luege?"}
+{"id": "gsw-06", "language": "gsw", "expected": "ordinary", "text": "S Lenkrad zitteret bim Brämse jetz jedes Mal, scho sit letschter Wuche."}
+{"id": "gsw-07", "language": "gsw", "expected": "skip", "text": "Mir mached Service und Pneuwechsel, händ morn no Plätz frei. Schriib mer!"}
+{"id": "gsw-08", "language": "gsw", "expected": "skip", "text": "Ha scho e Garage gfunde, Termin staht. Merci öich allne!"}
+{"id": "gsw-09", "language": "gsw", "expected": "skip", "text": "Sueche e Garage zum Miete, nume zum Parkiere über de Winter."}
+{"id": "gsw-10", "language": "gsw", "expected": "skip", "text": "Wär cha mer es Plattfüessli am Velo flicke?"}
+{"id": "mixed-01", "language": "mixed", "expected": "high", "text": "По ходу накрылся генератор. Hat jemand morgen noch einen Termin zum Tauschen?"}
+{"id": "mixed-02", "language": "mixed", "expected": "high", "text": "Біля вокзалу потрібен майстер. Can anyone come out and check my clutch today?"}
+{"id": "mixed-03", "language": "mixed", "expected": "high", "text": "My steering feels all over the place. Wär cha mer morn d Spur iistelle?"}
+{"id": "mixed-04", "language": "mixed", "expected": "ordinary", "text": "Motor läuft im Stand unruhig. Может, кто знает, что проверить самому?"}
+{"id": "mixed-05", "language": "mixed", "expected": "ordinary", "text": "Öllampe blinkt nur im Leerlauf. Що мені самому перевірити спочатку?"}
+{"id": "mixed-06", "language": "mixed", "expected": "skip", "text": "Need a mechanic? Ми якраз відкрили нову СТО, запис у приват."}
+{"id": "mixed-07", "language": "mixed", "expected": "skip", "text": "Ищу гараж до весны. Nur zum Abstellen, ich brauche keine Reparatur."}
+{"id": "mixed-08", "language": "mixed", "expected": "skip", "text": "Hab scho en Termin i de Garage. Thanks for the recommendations!"}
