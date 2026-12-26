@@ -41,6 +41,12 @@ def message(**overrides):
     return IncomingMessage(**fields)
 
 
+def remove_case_tables(db):
+    db.execute("DROP TABLE auto_case_events")
+    db.execute("DROP TABLE auto_service_results")
+    db.execute("DROP TABLE auto_cases")
+
+
 class ContractTests(unittest.TestCase):
     def test_immutable_message_key_and_result(self):
         item = message()
