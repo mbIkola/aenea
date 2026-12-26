@@ -127,3 +127,10 @@ restart/dedup, scopes, model error, собственный writeback и неиз
 Дополнительно offline smoke с реальной внешней фабрикой/CLI и scripted Model
 подтвердил Arbiter raid:3560, pve-1/pvp-1 по 15 талантов, один итоговый текст.
 Живая модель и Telegram-доставка в этой проверке не вызывались.
+
+26 декабря 2026 года в Aenea testing прошёл живой прогон с Packet
+`deepseek-ai-deepseek-v4-1-flash-1214` и внешним CLI-каталогом. Для Arbiter запрос
+с явным Arena дал один Arena-билд, запрос без режима дал оба билда. В отдельной
+проверке Writer отправил один заранее выбранный ответ на исходное сообщение.
+Telegram вернул ID доставки, а Reader сохранил пришедший ответ. Worker отметил
+его как `own_writeback`.

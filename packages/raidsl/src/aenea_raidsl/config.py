@@ -12,7 +12,7 @@ class ConfigurationError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class ModelConfig:
-    provider: Literal["openai", "packet"]
+    provider: Literal["openai", "packet", "ollama"]
     model: str
     base_url: str
     protocol: Literal["responses", "chat_completions"]
@@ -29,18 +29,22 @@ def load_model_config(env: Mapping[str, str]) -> ModelConfig:
     endpoints = {
         "openai": ("https://api.openai.com/v1", "responses"),
         "packet": ("https://api.packet.ai/v1", "chat_completions"),
+        "ollama": ("http://localhost:11434/v1", "chat_completions"),
     }
     if provider not in endpoints:
-        raise ConfigurationError("Выберите RAIDSL_PROVIDER=openai либо packet.")
+        raise ConfigurationError("Выберите RAIDSL_PROVIDER=openai, packet либо ollama.")
     base_url, protocol = endpoints[provider]
     if env.get("RAIDSL_BASE_URL", base_url).rstrip("/") != base_url:
         raise ConfigurationError("RAIDSL_BASE_URL не соответствует выбранному провайдеру.")
-    key = env.get("RAIDSL_API_KEY", "").strip()
+    # Local Ollama ignores the SDK-required marker. Never forward a cloud key.
+    key = "ollama" if provider == "ollama" else env.get("RAIDSL_API_KEY", "").strip()
     if not key or key.startswith(("pass://", "keychain://")):
         raise ConfigurationError("RAIDSL_API_KEY должен быть разрешён через pass-cli run.")
     model = env.get("RAIDSL_MODEL", "").strip()
     if not model:
         raise ConfigurationError("Укажите RAIDSL_MODEL явно.")
+    if provider == "ollama" and model.lower().endswith((":cloud", "-cloud")):
+        raise ConfigurationError("Для ollama выберите локальную модель, без cloud-суффикса.")
     try:
         turns = int(env.get("RAIDSL_MAX_TURNS", "5"))
         tokens = int(env.get("RAIDSL_MAX_OUTPUT_TOKENS", "2048"))

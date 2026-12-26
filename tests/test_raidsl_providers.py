@@ -13,8 +13,8 @@ from test_raidsl_runner import script
 
 
 class ProviderProtocolTests(unittest.IsolatedAsyncioTestCase):
-    async def test_both_protocols_complete_real_sdk_tool_loop_over_mock_http(self):
-        for provider in ("openai", "packet"):
+    async def test_all_providers_complete_real_sdk_tool_loop_over_mock_http(self):
+        for provider in ("openai", "packet", "ollama"):
             with self.subTest(provider=provider):
                 config = load_model_config(settings(provider))
                 requests = []
@@ -22,7 +22,8 @@ class ProviderProtocolTests(unittest.IsolatedAsyncioTestCase):
 
                 def handler(request, outputs=outputs, requests=requests, provider=provider):
                     body = json.loads(request.content)
-                    self.assertEqual(request.headers["authorization"], "Bearer synthetic-test-key")
+                    expected_key = "ollama" if provider == "ollama" else "synthetic-test-key"
+                    self.assertEqual(request.headers["authorization"], f"Bearer {expected_key}")
                     self.assertEqual(body["model"], "test-model")
                     output = outputs[len(requests)]
                     requests.append((str(request.url), body))
