@@ -95,9 +95,11 @@ class ModelConfig:
         ):
             raise ValueError("Укажите базовый HTTPS-адрес API либо локальный HTTP-адрес")
         if self.api_key is not None and (
-            not self.api_key.strip() or any(char in self.api_key for char in "\r\n")
+            not self.api_key.strip()
+            or self.api_key.strip().startswith(("pass://", "keychain://"))
+            or any(char in self.api_key for char in "\r\n")
         ):
-            raise ValueError("Некорректный ключ API")
+            raise ValueError("Укажите корректный ключ API, разрешённый через pass-cli run")
 
 
 @dataclass(frozen=True)
