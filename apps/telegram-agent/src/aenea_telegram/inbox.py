@@ -121,6 +121,11 @@ class SQLiteInbox:
             expected_tables.update(CASE_TABLES)
         if version == SCHEMA_VERSION:
             expected_tables.add("auto_case_pending")
+            # Desktop may attach its selection tables or its synthetic-data marker.
+            # Keep rejecting arbitrary tables and databases from unrecognized modes.
+            extensions = tables - expected_tables
+            if extensions in ({"desktop_groups", "desktop_model"}, {"desktop_demo"}):
+                expected_tables.update(extensions)
         if version not in (1, 2, 3, 4, 5, 6, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()

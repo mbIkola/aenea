@@ -40,6 +40,30 @@ async def _auth_request(request):
         ) from None
 
 
+def reader_client(
+    config: Config, *, receive_updates: bool, login: bool = False, auto_reconnect: bool = True
+) -> TelegramClient:
+    # Library diagnostics must not publish RPC payloads, phone numbers or session details.
+    logger = logging.getLogger("aenea.telegram.transport")
+    if not logger.handlers:
+        logger.addHandler(logging.NullHandler())
+    logger.propagate = False
+    logger.disabled = True
+    session = StringSession(None if login else config.session)
+    return TelegramClient(
+        session,
+        config.api_id,
+        config.api_hash,
+        receive_updates=receive_updates,
+        auto_reconnect=auto_reconnect,
+        catch_up=False,
+        request_retries=1,
+        connection_retries=2,
+        flood_sleep_threshold=0,
+        base_logger=logger,
+    )
+
+
 async def run(
     command: str,
     config: Config,
@@ -62,30 +86,15 @@ async def run(
     if command == "watch" and inbox is None:
         raise AppError("Для watch требуется Inbox и явный путь --db.")
 
-    # Library diagnostics must not publish RPC payloads, phone numbers or session details.
-    logger = logging.getLogger("aenea.telegram.transport")
-    logger.addHandler(logging.NullHandler())
-    logger.propagate = False
-    logger.disabled = True
-    session = StringSession(config.session if command != "login" else None)
-    client = TelegramClient(
-        session,
-        config.api_id,
-        config.api_hash,
-        receive_updates=command == "watch",
-        catch_up=False,
-        request_retries=1,
-        connection_retries=2,
-        flood_sleep_threshold=0,
-        base_logger=logger,
-    )
+    client = reader_client(config, receive_updates=command == "watch", login=command == "login")
+    session = client.session
     initial_session = session.save()
     try:
         await _auth_request(client.connect())
         if command == "login":
             await _login(client, config, store, emit)
             return
-        _check_session(session, initial_session)
+        check_session(session, initial_session)
         if not await client.is_user_authorized():
             raise AppError(
                 "Сессия не авторизована или отозвана. Чтение остановлено; "
@@ -100,10 +109,10 @@ async def run(
     finally:
         await client.disconnect()
         if command != "login":
-            _check_session(session, initial_session)
+            check_session(session, initial_session)
 
 
-def _check_session(session: StringSession, initial: str) -> None:
+def check_session(session: StringSession, initial: str) -> None:
     if session.save() != initial:
         raise AppError(
             "Параметры сессии изменились. Обновление через argv запрещено; "
@@ -179,7 +188,7 @@ async def _watch(client, chat_id, emit, initial_session, inbox: Inbox, processor
             if failure.done():
                 return
             try:
-                _check_session(client.session, initial_session)
+                check_session(client.session, initial_session)
                 message = normalize_message(
                     event.message, source_account_id=account.id, chat_id=chat_id
                 )
@@ -215,7 +224,7 @@ async def _watch(client, chat_id, emit, initial_session, inbox: Inbox, processor
         emit({"type": "watching", "chat_id": chat_id, "title": selected.title})
         updates = asyncio.ensure_future(client.run_until_disconnected())
         while not updates.done() and not failure.done():
-            _check_session(client.session, initial_session)
+            check_session(client.session, initial_session)
             await asyncio.wait({updates, failure}, timeout=1)
         if failure.done():
             raise failure.result()

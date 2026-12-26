@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   CaseCard, CasePreview, CaseStatus, OperatorStatus, Queue, QueueError,
-  getCase, listCases, runtimeRunning, setStatus,
+  getCase, listCases, openOriginal, runtimeRunning, setStatus,
 } from "./api";
+import { Sources } from "./sources";
 import "./style.css";
 
 type Filter = "all" | CaseStatus;
@@ -34,10 +35,11 @@ function Priority({ value }: { value: CasePreview["priority"] }) {
   </span>;
 }
 
-function Card({ item, disabled, decide }: {
+function Card({ item, disabled, decide, open }: {
   item: CaseCard;
   disabled: boolean;
   decide: (status: OperatorStatus) => void;
+  open: (url: string) => void;
 }) {
   return <article className="card">
     <div className="card-heading">
@@ -51,6 +53,7 @@ function Card({ item, disabled, decide }: {
     <section className="message">
       <h3>Исходное сообщение</h3>
       <p>{item.text}</p>
+      {item.original && <button className="original" onClick={() => open(item.original!)}>Открыть в Telegram</button>}
     </section>
     <section className="reason">
       <h3>Причина отбора</h3>
@@ -78,6 +81,7 @@ function Card({ item, disabled, decide }: {
 }
 
 function App() {
+  const [tab, setTab] = useState<"queue" | "sources">("queue");
   const [queue, setQueue] = useState<Queue | null>(null);
   const [filter, setFilter] = useState<Filter>("new");
   const [selected, setSelected] = useState<string | null>(null);
@@ -86,10 +90,12 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const revision = useRef(0);
 
   async function run(action: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
+    revision.current += 1;
     setBusy(true);
     setError("");
     try {
@@ -106,8 +112,7 @@ function App() {
 
   async function show(id: string | null) {
     setSelected(id);
-    setCard(null);
-    if (id !== null) setCard(await getCase(id));
+    setCard(id === null ? null : await getCase(id));
   }
 
   async function load(nextFilter: Filter, preferred: string | null = null) {
@@ -120,14 +125,45 @@ function App() {
 
   useEffect(() => {
     void run(() => load("new"));
-    const timer = window.setInterval(async () => {
-      if (pending.current) return;
-      const running = await runtimeRunning().catch(() => false);
-      if (pending.current || running) return;
-      setRuntime((status) => status === "online" ? "offline" : status);
-    }, 2500);
-    return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let polling = false;
+    const timer = window.setInterval(async () => {
+      if (pending.current || polling) return;
+      polling = true;
+      const started = revision.current;
+      const current = () => active && revision.current === started;
+      try {
+        const running = await runtimeRunning();
+        if (!current()) return;
+        if (!running) {
+          setRuntime((status) => status === "online" ? "offline" : status);
+          return;
+        }
+        if (tab !== "queue" || queue?.demo) return;
+        const next = await listCases();
+        if (!current()) return;
+        const cases = visible(next.cases, filter);
+        const id = cases.find((item) => item.id === selected)?.id ?? cases[0]?.id ?? null;
+        const detail = id === null ? null : await getCase(id);
+        if (!current()) return;
+        setQueue(next);
+        setSelected(id);
+        setCard(detail);
+        setRuntime("online");
+      } catch (failure) {
+        if (current()) setError(failure instanceof Error ? failure.message : String(failure));
+      } finally {
+        polling = false;
+      }
+    }, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [filter, selected, tab, queue?.demo]);
 
   const cases = queue?.cases ?? [];
   const filtered = visible(cases, filter);
@@ -155,6 +191,10 @@ function App() {
   return <>
     <header className="topbar">
       <div className="brand"><span className="mark" aria-hidden="true">A</span>Aenea</div>
+      {queue && !queue.demo && <nav className="tabs" aria-label="Разделы">
+        <button aria-pressed={tab === "queue"} onClick={() => setTab("queue")}>Очередь</button>
+        <button aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Источники</button>
+      </nav>}
       <div className="connection">
         {queue?.demo && <span className="demo">Офлайн-демо</span>}
         <span className={`runtime ${runtime}`} role="status">{
@@ -163,7 +203,7 @@ function App() {
       </div>
     </header>
     {error && <div className="error" role="alert">{error}</div>}
-    <main>
+    {tab === "sources" ? <Sources /> : <main>
       <aside className="queue">
         <div className="queue-heading">
           <h1>Очередь кейсов</h1>
@@ -192,12 +232,13 @@ function App() {
         </div>
       </aside>
       <div className="detail">
-        {card ? <Card key={card.id} item={card} decide={decide} disabled={busy || runtime !== "online"} /> :
+        {card ? <Card key={card.id} item={card} decide={decide} disabled={busy || runtime !== "online"}
+          open={(url) => void openOriginal(url).catch((failure) => setError(String(failure)))} /> :
           <p className="placeholder">{busy ? "Загрузка…" : queue ?
             (filtered.length ? "Выберите кейс в очереди." : "Нет кейсов для просмотра.") :
             "Очередь недоступна."}</p>}
       </div>
-    </main>
+    </main>}
   </>;
 }
 
