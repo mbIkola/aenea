@@ -112,7 +112,8 @@ function App() {
 
   async function show(id: string | null) {
     setSelected(id);
-    setCard(id === null ? null : await getCase(id));
+    setCard(null);
+    if (id !== null) setCard(await getCase(id));
   }
 
   async function load(nextFilter: Filter, preferred: string | null = null) {
@@ -181,7 +182,7 @@ function App() {
   }
 
   function decide(status: OperatorStatus) {
-    if (!card) return;
+    if (!card || card.id !== selected) return;
     void run(async () => {
       await setStatus(card.id, status);
       await load(filter, card.id);

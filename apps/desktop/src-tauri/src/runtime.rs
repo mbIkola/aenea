@@ -1,3 +1,4 @@
+use process_wrap::std::{ChildWrapper, CommandWrap};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -5,7 +6,7 @@ use std::{
     env,
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, ExitStatus, Stdio},
+    process::{ChildStdin, Command, ExitStatus, Stdio},
     sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
@@ -45,7 +46,7 @@ pub enum OperatorStatus {
 }
 
 pub struct Python {
-    child: Child,
+    child: Box<dyn ChildWrapper>,
     stdin: Option<ChildStdin>,
     replies: Receiver<String>,
 }
@@ -143,36 +144,13 @@ impl Python {
         if create {
             command.arg("--create-work-db");
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        let mut child = command.spawn().map_err(|error| {
+        let mut python = Self::spawn(command).map_err(|error| {
             if profile.is_some() {
-                "Не удалось запустить pass-cli. Проверьте установку Proton Pass CLI.".into()
+                format!("Не удалось запустить Python через pass-cli: {error}")
             } else {
                 format!("Не удалось запустить Python. Проверьте установку через uv sync: {error}")
             }
         })?;
-        let stdin = child.stdin.take();
-        let stdout = child.stdout.take().expect("stdout is piped");
-        let (sender, replies) = mpsc::sync_channel(1);
-        thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-
-        let mut python = Self {
-            child,
-            stdin,
-            replies,
-        };
         let ready = if profile.is_some() {
             python.read_reply_with_timeout(Duration::from_secs(30)).map_err(|_| {
                 "Proton Pass не запустил Python. Проверьте pass-cli login, dev-профиль и сессию. Первый вход описан в docs/telegram-reader.md."
@@ -187,6 +165,38 @@ impl Python {
                 .to_owned());
         }
         Ok(python)
+    }
+
+    fn spawn(command: Command) -> std::io::Result<Self> {
+        // Start the launcher inside the group before it can spawn Python.
+        let mut command = CommandWrap::from(command);
+        #[cfg(unix)]
+        command.wrap(process_wrap::std::ProcessGroup::leader());
+        #[cfg(windows)]
+        {
+            use process_wrap::std::{CreationFlags, JobObject};
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            command
+                .wrap(CreationFlags(CREATE_NO_WINDOW))
+                .wrap(JobObject);
+        }
+        let mut child = command.spawn()?;
+        let stdin = child.stdin().take();
+        let stdout = child.stdout().take().expect("stdout is piped");
+        let (sender, replies) = mpsc::sync_channel(1);
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child,
+            stdin,
+            replies,
+        })
     }
 
     pub fn request(&mut self, request: &Request) -> Result<Value, String> {
@@ -238,7 +248,8 @@ impl Python {
                 return Ok(status);
             }
             if Instant::now() >= deadline {
-                let _ = self.child.kill();
+                // The launcher and Python share the same process group or Job Object.
+                self.child.kill()?;
                 return self.child.wait();
             }
             thread::sleep(Duration::from_millis(20));
@@ -319,5 +330,33 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(runtime.stop().unwrap().success());
+    }
+    #[test]
+    fn forced_stop_closes_stdout_inherited_by_the_worker() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let python = root.join(if cfg!(windows) {
+            ".venv/Scripts/python.exe"
+        } else {
+            ".venv/bin/python"
+        });
+        let launcher = r#"
+import subprocess
+import sys
+
+worker = """import time; print('{"ok": true, "data": null}', flush=True); time.sleep(30)"""
+raise SystemExit(subprocess.call([sys.executable, "-I", "-c", worker]))
+"#;
+        let mut command = Command::new(python);
+        command
+            .args(["-I", "-c", launcher])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut runtime = Python::spawn(command).unwrap();
+        assert_eq!(runtime.read_reply().unwrap()["ok"], true);
+        assert!(!runtime.stop().unwrap().success());
+        assert!(matches!(
+            runtime.replies.recv_timeout(Duration::from_secs(3)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ));
     }
 }
