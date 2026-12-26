@@ -1,0 +1,24 @@
+{"id":"eval-01","expected":"high","text":"Can anyone recommend a reliable local garage? The Fiesta needs new front brakes."}
+{"id":"eval-02","expected":"high","text":"Где найти автоэлектрика, который разберётся с проводкой на Тигуане?"}
+{"id":"eval-03","expected":"ordinary","text":"Стою у работы: двигатель не заводится. Что первым делом посмотреть?"}
+{"id":"eval-04","expected":"ordinary","text":"The starter won't crank after a night outside. Can I check the battery voltage with a cheap meter?"}
+{"id":"eval-05","expected":"skip","text":"Кому нужна диагностика? Ремонтируем машины, есть окно на четверг."}
+{"id":"eval-06","expected":"skip","text":"Продаю Логан за 3000. Машина глохнет, эвакуатор за ваш счёт."}
+{"id":"eval-07","expected":"skip","text":"Ремонт не нужен. Нашли причину, всё работает."}
+{"id":"eval-08","expected":"ordinary","text":"Не нужен мастер, но масло течёт из-под фильтра. Можно протянуть от руки?"}
+{"id":"eval-09","expected":"high","text":"Кто может починить тормоза на Фабии до субботы?"}
+{"id":"eval-10","expected":"skip","text":"My neighbour owns an auto repair shop and walks his dog past our place every day."}
+{"id":"eval-11","expected":"high","text":"Is there a mobile mechanic available in town this evening? Stuck by the supermarket."}
+{"id":"eval-12","expected":"skip","text":"Looking for a garage space for my car while I'm on holiday. Just parking, for two weeks."}
+{"id":"eval-13","expected":"ordinary","text":"Any ideas on this intermittent squeaking noise near the back wheel?"}
+{"id":"eval-14","expected":"ordinary","text":"После шиномонтажа руль вибрирует. Это балансировка?"}
+{"id":"eval-15","expected":"skip","text":"I found a repair shop this morning, thanks. The ABS warning light was still on when I dropped the car off."}
+{"id":"eval-16","expected":"skip","text":"Looking for a mechanic for a lawn mower. It won't start after winter."}
+{"id":"eval-17","expected":"skip","text":"СРОЧНО!!! Есть у кого зарядка для телефона в машине?"}
+{"id":"eval-18","expected":"high","text":"Поделитесь номером хорошего автомеханика у аэропорта, пожалуйста."}
+{"id":"eval-19","expected":"high","text":"На диагностику подвески кто-нибудь может принять сегодня?"}
+{"id":"eval-20","expected":"skip","text":"Last winter I was looking for a mechanic for the old Corolla. Found one in the end."}
+{"id":"eval-21","expected":"ordinary","text":"Мою Шкоду трясёт на холостых. Кто сталкивался?"}
+{"id":"eval-22","expected":"skip","text":"Посоветуйте мойку самообслуживания, где можно просто ополоснуть кузов."}
+{"id":"eval-23","expected":"high","text":"Where can I get the timing belt replaced around Lausanne?"}
+{"id":"eval-24","expected":"skip","text":"Need a mechanic? Our garage offers a free check with every oil change."}
