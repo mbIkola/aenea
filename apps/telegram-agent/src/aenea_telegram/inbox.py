@@ -11,7 +11,7 @@ from aenea_contracts import IncomingMessage, MessageKey, StoreResult
 
 from .outbox import SQLiteOutbox, create_schema, migrate_v3, validate_schema
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 BUSY_TIMEOUT_SECONDS = 0.5
 
 
@@ -117,9 +117,9 @@ class SQLiteInbox:
                 raise
             return
         expected_tables = {"messages"} if version == 1 else {"messages", "agent_dispatches"}
-        if version in (3, SCHEMA_VERSION):
+        if version in (3, 4, SCHEMA_VERSION):
             expected_tables.add("outbox")
-        if version not in (1, 2, 3, SCHEMA_VERSION) or tables != expected_tables:
+        if version not in (1, 2, 3, 4, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()
         expected = {
@@ -168,10 +168,25 @@ class SQLiteInbox:
             with self.transaction():
                 create_schema(self._connection)
                 self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        if version == 3:
+        if version in (3, 4):
             with self.transaction():
-                if self._connection.execute("PRAGMA user_version").fetchone()[0] == 3:
+                # Another process may have upgraded the database before we acquired the lock.
+                current = self._connection.execute("PRAGMA user_version").fetchone()[0]
+                if current == 3:
                     migrate_v3(self._connection)
+                elif current == 4:
+                    # V4 put the model's free text in the outbox for non-ready results.
+                    self._connection.execute(
+                        """UPDATE outbox SET dry_run_only=1
+                           WHERE status IN ('pending','retry_wait') AND action_id IN (
+                               SELECT actions.value FROM agent_dispatches AS dispatch,
+                                   json_each(dispatch.result_json,'$.action_ids') AS actions
+                               WHERE json_extract(dispatch.result_json,'$.type')='raidsl_e2e'
+                                 AND json_extract(dispatch.result_json,'$.status')
+                                     IN ('not_found','needs_clarification')
+                           )"""
+                    )
+                if current in (3, 4):
                     validate_schema(self._connection)
                     self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         validate_schema(self._connection)

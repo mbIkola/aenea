@@ -11,6 +11,8 @@ from importlib.metadata import version
 from pathlib import Path
 
 from aenea_agents import Dispatcher
+from aenea_raidsl.agent import RaidSLRunError
+from aenea_raidsl.config import ConfigurationError
 from telethon.errors import FloodWaitError
 
 from .config import AppError, load_config
@@ -116,7 +118,7 @@ def main() -> None:
             )
     except KeyboardInterrupt:
         raise SystemExit(130) from None
-    except AppError as exc:
+    except (AppError, ConfigurationError, RaidSLRunError) as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(1) from None
     except FloodWaitError as exc:

@@ -20,8 +20,12 @@ def split_text(text: str, *, limit: int = 4000) -> tuple[str, ...]:
 
 
 def render_reply(draft: RaidSLDraft) -> tuple[str, ...]:
+    if draft.status == "not_found":
+        return ("Не удалось подобрать проверенный билд. Проверьте имя чемпиона.",)
+    if draft.status == "needs_clarification":
+        return ("Уточните точное имя чемпиона и, если важен режим, укажите PvE или Арену.",)
     if draft.status != "ready":
-        return split_text(draft.reply)
+        raise RaidSLRunError("Неизвестный статус ответа RaidSL.")
     if not draft.builds:
         raise RaidSLRunError("Нет проверенных билдов для текстового ответа.")
     sections = []

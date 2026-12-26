@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from aenea_raidsl.agent import RaidSLAgent
+from aenea_raidsl.agent import RaidSLAgent, RaidSLRunError
 from aenea_raidsl.catalog import load_fixture_services
 from aenea_raidsl.catalog_cli import CatalogCLISettings, CatalogCLITools
 from aenea_raidsl.config import load_model_config
@@ -188,6 +188,32 @@ class RaidSLE2ETests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.inbox.outbox.due(scope=self.scope), [])
         self.assertEqual(len(transport.requests), 1)
 
+    async def test_non_ready_outbox_replies_use_application_text(self):
+        processor = RaidSLProcessor(self.inbox, agent(self.root), self.scope, sender_id=SENDER)
+        for message_id, status, expected in (
+            (5, "not_found", "Не удалось подобрать проверенный билд."),
+            (6, "needs_clarification", "Уточните точное имя чемпиона"),
+        ):
+            with self.subTest(status=status):
+                await self.inbox.accept(incoming(message_id=message_id))
+                scripted = ScriptedModel(
+                    [
+                        final(
+                            status=status,
+                            character_id=None,
+                            build_id=None,
+                            reply="Example model text",
+                        )
+                    ]
+                )
+                [result] = await processor.process_batch(model=scripted)
+                [action_id] = result["action_ids"]
+                command = self.inbox.outbox.get(action_id).action
+                self.assertEqual(result["status"], status)
+                self.assertEqual(command.destination.reply_to_message_id, message_id)
+                self.assertTrue(command.text.startswith(expected), command.text)
+                self.assertNotIn("Example model text", command.text)
+
     async def test_wrong_sender_group_and_writer_output_do_not_reach_model(self):
         await self.inbox.accept(incoming(sender=99))
         await self.inbox.accept(replace(incoming(message_id=6), chat_id=-999))
@@ -263,6 +289,58 @@ class RaidSLE2ETests(unittest.IsolatedAsyncioTestCase):
 
 
 class RaidSLE2ECLITests(unittest.TestCase):
+    def test_worker_prints_known_raidsl_errors_and_hides_unexpected_errors(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+
+        from aenea_telegram.cli import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "db"
+            with SQLiteInbox(db):
+                pass
+            argv = [
+                "aenea-telegram",
+                "raidsl-work",
+                "--db",
+                str(db),
+                "--account-id",
+                "42",
+                "--chat-id=-5303412103",
+                "--sender-id",
+                "77",
+                "--allow-llm",
+                "--once",
+            ]
+            with patch("sys.argv", argv):
+                output = io.StringIO()
+                with (
+                    patch.dict("os.environ", settings("ollama", RAIDSL_MODEL=""), clear=True),
+                    contextlib.redirect_stderr(output),
+                    self.assertRaises(SystemExit) as raised,
+                ):
+                    main()
+                self.assertEqual(raised.exception.code, 1)
+                self.assertIn("Укажите RAIDSL_MODEL явно.", output.getvalue())
+
+                for error, expected in (
+                    (RaidSLRunError("RaidSL остановлен по общему таймауту запуска."), "таймауту"),
+                    (RuntimeError("private error payload"), "Секреты скрыты."),
+                ):
+                    with self.subTest(error=type(error).__name__):
+                        output = io.StringIO()
+                        with (
+                            patch("aenea_telegram.raidsl_cli.load_agent", return_value=None),
+                            patch("aenea_telegram.raidsl_cli._work", side_effect=error),
+                            contextlib.redirect_stderr(output),
+                            self.assertRaises(SystemExit) as raised,
+                        ):
+                            main()
+                        self.assertEqual(raised.exception.code, 1)
+                        self.assertIn(expected, output.getvalue())
+                        self.assertNotIn("private error payload", output.getvalue())
+
     def test_explicit_cli_gate_before_loading_model_or_credentials(self):
         import contextlib
         import io

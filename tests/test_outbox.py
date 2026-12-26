@@ -60,7 +60,7 @@ class OutboxTests(unittest.TestCase):
             db.execute("PRAGMA user_version=2")
         self.inbox = SQLiteInbox(self.path)
         self.addCleanup(self.inbox.close)
-        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 5)
         self.inbox.outbox.put(action())
 
     def test_migrate_v3_blocks_unknown_raidsl_origin_but_preserves_other_commands(self):
@@ -109,6 +109,31 @@ class OutboxTests(unittest.TestCase):
 
 
 class AtomicDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_migrate_v4_keeps_old_non_ready_replies_out_of_live_delivery(self):
+        from test_inbox import message
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "db"
+            with SQLiteInbox(path) as inbox:
+                for message_id, status in enumerate(
+                    ("not_found", "needs_clarification", "ready"), 1
+                ):
+                    item = message(message_id=message_id)
+                    await inbox.accept(item)
+                    action_id = f"raidsl:v1:42:-100123:{message_id}:0"
+                    inbox.record_dispatch(
+                        item.key,
+                        {"type": "raidsl_e2e", "status": status, "action_ids": [action_id]},
+                        actions=(action(action_id),),
+                    )
+                inbox._connection.execute("PRAGMA user_version=4")
+            with SQLiteInbox(path) as inbox:
+                self.assertEqual(len(inbox.outbox.due()), 3)
+                self.assertEqual(
+                    [row.action.action_id for row in inbox.outbox.due(send=True)],
+                    ["raidsl:v1:42:-100123:3:0"],
+                )
+
     async def test_dispatch_and_commands_commit_or_rollback_together(self):
         from test_inbox import message
 
