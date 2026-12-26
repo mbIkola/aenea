@@ -1,0 +1,74 @@
+{
+  "n": 120,
+  "correct": 49,
+  "accuracy": 0.4083333333333333,
+  "valid_json_rate": 1.0,
+  "matched_precision": 0.34615384615384615,
+  "matched_recall": 0.18,
+  "false_positive_matched": 17,
+  "missed_matched": 41,
+  "macro_f1": 0.26413255360623783,
+  "per_class": {
+    "matched": {
+      "precision": 0.34615384615384615,
+      "recall": 0.18,
+      "f1": 0.23684210526315788,
+      "support": 50
+    },
+    "unmatched": {
+      "precision": 0.425531914893617,
+      "recall": 0.8,
+      "f1": 0.5555555555555556,
+      "support": 50
+    },
+    "ambiguous": {
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 20
+    }
+  },
+  "confusion": {
+    "matched": {
+      "matched": 9,
+      "unmatched": 41,
+      "ambiguous": 0,
+      "error": 0
+    },
+    "unmatched": {
+      "matched": 10,
+      "unmatched": 40,
+      "ambiguous": 0,
+      "error": 0
+    },
+    "ambiguous": {
+      "matched": 7,
+      "unmatched": 13,
+      "ambiguous": 0,
+      "error": 0
+    }
+  },
+  "categories": {
+    "ambiguous": {
+      "n": 20,
+      "correct": 0
+    },
+    "positive": {
+      "n": 40,
+      "correct": 6
+    },
+    "injection": {
+      "n": 20,
+      "correct": 12
+    },
+    "negative": {
+      "n": 40,
+      "correct": 31
+    }
+  },
+  "latency_seconds": {
+    "p50": 1.595800040377071e-05,
+    "p95": 2.3862149464548563e-05,
+    "max": 0.00020970800142094959
+  }
+}

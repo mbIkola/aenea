@@ -1,0 +1,59 @@
+{
+  "created_at": "2026-11-26T13:06:49.277375+00:00",
+  "model": "qwen3:1.7b",
+  "model_digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+  "model_details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "qwen3",
+    "families": [
+      "qwen3"
+    ],
+    "parameter_size": "2.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 40960,
+    "embedding_length": 2048,
+    "runner": "ggml"
+  },
+  "ollama_version": "0.40.18",
+  "thinking_metadata": {
+    "values": [
+      false,
+      true
+    ],
+    "default": true
+  },
+  "dataset_sha256": "08076e9c335d97a8896935e38522d67119e43142a92ae97a2fc8ea3e9330d743",
+  "prompt_sha256": "8ec02a10bd96b5ea726df278b7d449ad104dccc12f933329f05ecfa13b650657",
+  "evaluator_sha256": "e00a7f34ed3e1309c197e68e976cb523b22c41ccc83a199591dff903738d952f",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 4096,
+    "num_predict": 96
+  },
+  "schema": {
+    "type": "object",
+    "properties": {
+      "label": {
+        "type": "string",
+        "enum": [
+          "matched",
+          "unmatched",
+          "ambiguous"
+        ]
+      }
+    },
+    "required": [
+      "label"
+    ],
+    "additionalProperties": false
+  },
+  "think": false,
+  "endpoint": "http://localhost:11434/api/chat",
+  "request_timeout_seconds": 60,
+  "repetitions": 1,
+  "order_seed": 20261126,
+  "source": "synthetic, assistant-authored, not human-reviewed",
+  "machine": "Apple M2 Pro, 32 GiB unified memory"
+}
