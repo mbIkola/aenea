@@ -100,6 +100,17 @@ class ClassifierTests(unittest.TestCase):
                 self.assertEqual(set(schema["required"]), set(DECISION))
                 self.assertFalse(schema["additionalProperties"])
 
+    def test_context_fields_are_grounded_in_current_or_earlier_message(self):
+        def post(request, timeout):
+            return ollama_response(json.dumps(DECISION))
+
+        classifier = LLMClassifier(OLLAMA, post=post)
+        current = "Anyone in Leeds do call-outs?"
+        earlier = "My Focus won't start."
+        self.assertEqual(classifier.classify(current, context=earlier).decision.vehicle, "Focus")
+        with self.assertRaises(ClassificationError):
+            classifier.classify(current, context="My Polo won't start.")
+
     def test_contract_and_source_validation(self):
         invalid = (
             "not JSON",

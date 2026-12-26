@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from aenea_contracts.delivery import SendText, TelegramDestination
-from aenea_telegram.inbox import SQLiteInbox
+from aenea_telegram.inbox import SCHEMA_VERSION, SQLiteInbox
+from test_inbox import remove_case_tables
 
 
 def action(action_id="reply-1", text="Ответ", **kwargs):
@@ -57,10 +58,13 @@ class OutboxTests(unittest.TestCase):
         self.inbox.close()
         with sqlite3.connect(self.path) as db:
             db.execute("DROP TABLE outbox")
+            remove_case_tables(db)
             db.execute("PRAGMA user_version=2")
         self.inbox = SQLiteInbox(self.path)
         self.addCleanup(self.inbox.close)
-        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 5)
+        self.assertEqual(
+            self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION
+        )
         self.inbox.outbox.put(action())
 
     def test_migrate_v3_blocks_unknown_raidsl_origin_but_preserves_other_commands(self):
@@ -72,6 +76,7 @@ class OutboxTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             db.execute("DROP INDEX outbox_cooldown")
             db.execute("ALTER TABLE outbox DROP COLUMN dry_run_only")
+            remove_case_tables(db)
             db.execute("PRAGMA user_version=3")
         self.inbox = SQLiteInbox(self.path)
         row = self.inbox.outbox.get(raidsl_id)
@@ -126,6 +131,7 @@ class AtomicDispatchTests(unittest.IsolatedAsyncioTestCase):
                         {"type": "raidsl_e2e", "status": status, "action_ids": [action_id]},
                         actions=(action(action_id),),
                     )
+                remove_case_tables(inbox._connection)
                 inbox._connection.execute("PRAGMA user_version=4")
             with SQLiteInbox(path) as inbox:
                 self.assertEqual(len(inbox.outbox.due()), 3)

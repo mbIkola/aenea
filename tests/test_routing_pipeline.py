@@ -12,10 +12,10 @@ from unittest.mock import patch
 from aenea_agents import AgentHub, Dispatcher
 from aenea_raidsl.dummy import DummyRaidSLAgent as RaidSLAgent
 from aenea_telegram import cli, config, reader
-from aenea_telegram.inbox import SQLiteInbox
+from aenea_telegram.inbox import SCHEMA_VERSION, SQLiteInbox
 from aenea_telegram.routing import RoutingProcessor
 from telethon.tl.types import Message, PeerChannel
-from test_inbox import STAMP, message
+from test_inbox import STAMP, message, remove_case_tables
 from test_telegram import FakeClient, environment, group
 
 
@@ -109,9 +109,12 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         with sqlite3.connect(self.path) as database:
             database.execute("DROP TABLE IF EXISTS agent_dispatches")
             database.execute("DROP TABLE IF EXISTS outbox")
+            remove_case_tables(database)
             database.execute("PRAGMA user_version = 1")
         self.inbox = SQLiteInbox(self.path)
-        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 5)
+        self.assertEqual(
+            self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION
+        )
         self.assertEqual(len(self.inbox.pending_dispatches(11, -10022)), 1)
         self.processor().process_scope(11, -10022)
         self.assertEqual(len(self.rows), 1)

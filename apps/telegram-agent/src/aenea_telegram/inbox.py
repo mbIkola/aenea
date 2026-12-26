@@ -1,4 +1,4 @@
-"""Durable local Inbox backed by a single SQLite messages table."""
+"""Durable local Inbox and shared SQLite state."""
 
 import json
 import sqlite3
@@ -9,9 +9,10 @@ from typing import Protocol
 
 from aenea_contracts import IncomingMessage, MessageKey, StoreResult
 
+from .auto_case_schema import CASE_TABLES, create_case_queue, create_case_schema
 from .outbox import SQLiteOutbox, create_schema, migrate_v3, validate_schema
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 BUSY_TIMEOUT_SECONDS = 0.5
 
 
@@ -70,7 +71,9 @@ class SQLiteInbox:
         self._connection.execute("PRAGMA foreign_keys = ON")
         self._connection.execute(f"PRAGMA busy_timeout = {max(0, int(timeout * 1000))}")
         try:
-            self._initialize()
+            version = self._connection.execute("PRAGMA user_version").fetchone()[0]
+            with self.transaction(immediate=version < SCHEMA_VERSION):
+                self._initialize()
             self.outbox = SQLiteOutbox(self._connection)
         except BaseException:
             self._connection.close()
@@ -87,39 +90,38 @@ class SQLiteInbox:
         if version == 0:
             if tables:
                 raise SchemaVersionError("Refusing to modify a database with an unknown schema")
-            self._connection.execute("BEGIN IMMEDIATE")
-            try:
-                self._connection.execute(
-                    """CREATE TABLE messages (
-                        source TEXT NOT NULL,
-                        source_account_id INTEGER NOT NULL,
-                        chat_id INTEGER NOT NULL,
-                        message_id INTEGER NOT NULL,
-                        sender_id INTEGER,
-                        text TEXT NOT NULL,
-                        sent_at TEXT NOT NULL,
-                        received_at TEXT NOT NULL,
-                        reply_to_message_id INTEGER,
-                        reply_to_peer_id INTEGER,
-                        topic_id INTEGER,
-                        metadata_version INTEGER NOT NULL,
-                        metadata_json TEXT NOT NULL,
-                        PRIMARY KEY (source, source_account_id, chat_id, message_id)
-                    )"""
-                )
-                self._create_dispatch_table()
-                create_schema(self._connection)
-                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-                self._connection.execute("COMMIT")
-            except BaseException:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            self._connection.execute(
+                """CREATE TABLE messages (
+                    source TEXT NOT NULL,
+                    source_account_id INTEGER NOT NULL,
+                    chat_id INTEGER NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    sender_id INTEGER,
+                    text TEXT NOT NULL,
+                    sent_at TEXT NOT NULL,
+                    received_at TEXT NOT NULL,
+                    reply_to_message_id INTEGER,
+                    reply_to_peer_id INTEGER,
+                    topic_id INTEGER,
+                    metadata_version INTEGER NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    PRIMARY KEY (source, source_account_id, chat_id, message_id)
+                )"""
+            )
+            self._create_dispatch_table()
+            create_schema(self._connection)
+            create_case_schema(self._connection)
+            create_case_queue(self._connection)
+            self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             return
         expected_tables = {"messages"} if version == 1 else {"messages", "agent_dispatches"}
-        if version in (3, 4, SCHEMA_VERSION):
+        if version in (3, 4, 5, 6, SCHEMA_VERSION):
             expected_tables.add("outbox")
-        if version not in (1, 2, 3, 4, SCHEMA_VERSION) or tables != expected_tables:
+        if version in (6, SCHEMA_VERSION):
+            expected_tables.update(CASE_TABLES)
+        if version == SCHEMA_VERSION:
+            expected_tables.add("auto_case_pending")
+        if version not in (1, 2, 3, 4, 5, 6, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()
         expected = {
@@ -141,16 +143,7 @@ class SQLiteInbox:
         if actual != expected:
             raise SchemaVersionError("Inbox messages table does not match the supported schema")
         if version == 1:
-            self._connection.execute("BEGIN IMMEDIATE")
-            try:
-                self._create_dispatch_table()
-                create_schema(self._connection)
-                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-                self._connection.execute("COMMIT")
-            except BaseException:
-                if self._connection.in_transaction:
-                    self._connection.execute("ROLLBACK")
-                raise
+            self._create_dispatch_table()
         else:
             schema = self._connection.execute("PRAGMA table_info(agent_dispatches)").fetchall()
             expected_dispatch = {
@@ -164,39 +157,35 @@ class SQLiteInbox:
             if {row[1]: (row[2].upper(), row[3], row[5]) for row in schema} != expected_dispatch:
                 raise SchemaVersionError("Unsupported agent_dispatches table")
 
-        if version == 2:
-            with self.transaction():
-                create_schema(self._connection)
-                self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        if version in (3, 4):
-            with self.transaction():
-                # Another process may have upgraded the database before we acquired the lock.
-                current = self._connection.execute("PRAGMA user_version").fetchone()[0]
-                if current == 3:
-                    migrate_v3(self._connection)
-                elif current == 4:
-                    # V4 put the model's free text in the outbox for non-ready results.
-                    self._connection.execute(
-                        """UPDATE outbox SET dry_run_only=1
-                           WHERE status IN ('pending','retry_wait') AND action_id IN (
-                               SELECT actions.value FROM agent_dispatches AS dispatch,
-                                   json_each(dispatch.result_json,'$.action_ids') AS actions
-                               WHERE json_extract(dispatch.result_json,'$.type')='raidsl_e2e'
-                                 AND json_extract(dispatch.result_json,'$.status')
-                                     IN ('not_found','needs_clarification')
-                           )"""
-                    )
-                if current in (3, 4):
-                    validate_schema(self._connection)
-                    self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if version in (1, 2):
+            create_schema(self._connection)
+        elif version == 3:
+            migrate_v3(self._connection)
+        elif version == 4:
+            # V4 put the model's free text in the outbox for non-ready results.
+            self._connection.execute(
+                """UPDATE outbox SET dry_run_only=1
+                   WHERE status IN ('pending','retry_wait') AND action_id IN (
+                       SELECT actions.value FROM agent_dispatches AS dispatch,
+                           json_each(dispatch.result_json,'$.action_ids') AS actions
+                       WHERE json_extract(dispatch.result_json,'$.type')='raidsl_e2e'
+                         AND json_extract(dispatch.result_json,'$.status')
+                             IN ('not_found','needs_clarification')
+                   )"""
+            )
         validate_schema(self._connection)
+        if version < 6:
+            create_case_schema(self._connection)
+        if version < SCHEMA_VERSION:
+            create_case_queue(self._connection)
+            self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @contextmanager
-    def transaction(self):
-        """A short shared state + Outbox transaction. Never await network inside it."""
+    def transaction(self, *, immediate: bool = True):
+        """Use an immediate transaction for writes or a deferred snapshot for reads."""
         if self._connection.in_transaction:
             raise RuntimeError("Nested transactions are not supported")
-        self._connection.execute("BEGIN IMMEDIATE")
+        self._connection.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         try:
             yield self._connection
             self._connection.execute("COMMIT")

@@ -85,6 +85,7 @@ version = "0.1.0"
 source = { editable = "apps/telegram-agent" }
 dependencies = [
     { name = "aenea-agents" },
+    { name = "aenea-auto-service" },
     { name = "aenea-contracts" },
     { name = "aenea-raidsl" },
     { name = "telethon" },
@@ -93,6 +94,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aenea-agents", editable = "packages/agents" },
+    { name = "aenea-auto-service", editable = "apps/auto-service" },
     { name = "aenea-contracts", editable = "packages/contracts" },
     { name = "aenea-raidsl", editable = "packages/raidsl" },
     { name = "telethon", specifier = ">=1.46,<2" },
