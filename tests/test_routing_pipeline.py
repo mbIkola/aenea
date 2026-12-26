@@ -111,7 +111,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             database.execute("DROP TABLE IF EXISTS outbox")
             database.execute("PRAGMA user_version = 1")
         self.inbox = SQLiteInbox(self.path)
-        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(len(self.inbox.pending_dispatches(11, -10022)), 1)
         self.processor().process_scope(11, -10022)
         self.assertEqual(len(self.rows), 1)

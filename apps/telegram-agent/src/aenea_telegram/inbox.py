@@ -9,9 +9,9 @@ from typing import Protocol
 
 from aenea_contracts import IncomingMessage, MessageKey, StoreResult
 
-from .outbox import SQLiteOutbox, create_schema, validate_schema
+from .outbox import SQLiteOutbox, create_schema, migrate_v3, validate_schema
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 BUSY_TIMEOUT_SECONDS = 0.5
 
 
@@ -117,9 +117,9 @@ class SQLiteInbox:
                 raise
             return
         expected_tables = {"messages"} if version == 1 else {"messages", "agent_dispatches"}
-        if version == 3:
+        if version in (3, SCHEMA_VERSION):
             expected_tables.add("outbox")
-        if version not in (1, 2, SCHEMA_VERSION) or tables != expected_tables:
+        if version not in (1, 2, 3, SCHEMA_VERSION) or tables != expected_tables:
             raise SchemaVersionError(f"Unsupported Inbox schema version: {version}")
         schema = self._connection.execute("PRAGMA table_info(messages)").fetchall()
         expected = {
@@ -168,6 +168,12 @@ class SQLiteInbox:
             with self.transaction():
                 create_schema(self._connection)
                 self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if version == 3:
+            with self.transaction():
+                if self._connection.execute("PRAGMA user_version").fetchone()[0] == 3:
+                    migrate_v3(self._connection)
+                    validate_schema(self._connection)
+                    self._connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         validate_schema(self._connection)
 
     @contextmanager
@@ -319,7 +325,9 @@ class SQLiteInbox:
             for row in rows
         ]
 
-    def record_dispatch(self, key: MessageKey, result: dict, *, actions=()) -> bool:
+    def record_dispatch(
+        self, key: MessageKey, result: dict, *, actions=(), dry_run_only: bool = False
+    ) -> bool:
         """Commit one terminal result before emitting its local receipt."""
         payload = _canonical_json(result)
         self._connection.execute("BEGIN IMMEDIATE")
@@ -341,7 +349,7 @@ class SQLiteInbox:
             recorded = cursor.rowcount == 1
             if recorded:
                 for action in actions:
-                    self.outbox.enqueue(action)
+                    self.outbox.enqueue(action, dry_run_only=dry_run_only)
             self._connection.execute("COMMIT")
         except BaseException:
             if self._connection.in_transaction:

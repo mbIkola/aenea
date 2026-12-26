@@ -20,10 +20,19 @@ def group_scope(account_id: int, chat_id: int, thread_id=None) -> DeliveryScope:
 
 
 class RaidSLProcessor:
-    def __init__(self, inbox: SQLiteInbox, agent, scope: DeliveryScope, *, sender_id: int):
+    def __init__(
+        self,
+        inbox: SQLiteInbox,
+        agent,
+        scope: DeliveryScope,
+        *,
+        sender_id: int,
+        fixture_catalog: bool = False,
+    ):
         if type(sender_id) is not int or sender_id <= 0:
             raise ValueError("Select the consenting test sender explicitly")
         self.inbox, self.agent, self.scope, self.sender_id = inbox, agent, scope, sender_id
+        self.fixture_catalog = fixture_catalog
         self.router = Router(AgentHub([DummyRaidSLAgent()]))
         cls = types.PeerChat if scope.peer_kind == "chat" else types.PeerChannel
         if scope.peer_kind not in ("chat", "channel") or scope.scenario != "raid":
@@ -76,6 +85,7 @@ class RaidSLProcessor:
             if message.sender_id == self.scope.account_id and self._own_delivery_unsettled():
                 break
             actions = ()
+            dry_run_only = self.fixture_catalog
             reason = None
             if message.sender_id != self.sender_id or message.topic_id != self.scope.thread_id:
                 continue
@@ -87,6 +97,9 @@ class RaidSLProcessor:
             else:
                 draft = await self.agent.run(message.text, model=model)
                 texts = render_reply(draft)
+                dry_run_only |= any(
+                    build.fixture or build.recommendation is None for build in draft.builds
+                )
                 destination = TelegramDestination(
                     self.scope.account_id,
                     self.scope.peer_kind,
@@ -111,6 +124,8 @@ class RaidSLProcessor:
                     "action_ids": [a.action_id for a in actions],
                     "usage": draft.usage,
                 }
-            if self.inbox.record_dispatch(message.key, result, actions=actions):
+            if self.inbox.record_dispatch(
+                message.key, result, actions=actions, dry_run_only=dry_run_only
+            ):
                 results.append({"message_id": message.message_id, **result})
         return results

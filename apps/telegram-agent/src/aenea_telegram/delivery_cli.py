@@ -80,7 +80,7 @@ def handle(args, env, emit) -> None:
             scope = DeliveryScope(
                 args.account_id, args.scenario, args.peer_kind, args.peer_id, args.thread_id
             )
-            rows = inbox.outbox.due(limit=args.limit, scope=scope)
+            rows = inbox.outbox.due(limit=args.limit, scope=scope, send=args.send)
             if not args.send:
                 for row in rows:
                     emit({"action_id": row.action.action_id, "status": "dry_run"})

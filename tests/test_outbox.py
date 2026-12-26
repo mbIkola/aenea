@@ -60,8 +60,29 @@ class OutboxTests(unittest.TestCase):
             db.execute("PRAGMA user_version=2")
         self.inbox = SQLiteInbox(self.path)
         self.addCleanup(self.inbox.close)
-        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(self.inbox._connection.execute("PRAGMA user_version").fetchone()[0], 4)
         self.inbox.outbox.put(action())
+
+    def test_migrate_v3_blocks_unknown_raidsl_origin_but_preserves_other_commands(self):
+        raidsl_id = "raidsl:v1:42:-100123:5:0"
+        self.inbox.outbox.put(action(raidsl_id))
+        self.inbox.outbox.put(action("manual"))
+        original = self.inbox.outbox.get(raidsl_id)
+        self.inbox.close()
+        with sqlite3.connect(self.path) as db:
+            db.execute("DROP INDEX outbox_cooldown")
+            db.execute("ALTER TABLE outbox DROP COLUMN dry_run_only")
+            db.execute("PRAGMA user_version=3")
+        self.inbox = SQLiteInbox(self.path)
+        row = self.inbox.outbox.get(raidsl_id)
+        self.assertEqual(row.random_id, original.random_id)
+        self.assertEqual(row.action, original.action)
+        self.assertTrue(row.dry_run_only)
+        self.assertIsNone(self.inbox.outbox.claim(raidsl_id, now=100))
+        self.assertEqual(
+            [row.action.action_id for row in self.inbox.outbox.due(now=100, send=True, limit=1)],
+            ["manual"],
+        )
 
     def test_due_scope_is_filtered_before_limit(self):
         from aenea_telegram.writer import DeliveryScope

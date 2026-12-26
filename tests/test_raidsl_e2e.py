@@ -7,9 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from aenea_raidsl.agent import RaidSLAgent
+from aenea_raidsl.catalog import load_fixture_services
 from aenea_raidsl.catalog_cli import CatalogCLISettings, CatalogCLITools
 from aenea_raidsl.config import load_model_config
 from aenea_raidsl.reply import render_reply
+from aenea_raidsl.runtime_tools import FixtureTools
 from aenea_telegram.inbox import SQLiteInbox
 from aenea_telegram.normalization import normalize_message
 from aenea_telegram.raidsl_pipeline import RaidSLProcessor
@@ -20,6 +22,7 @@ from telethon import types
 from test_raidsl_catalog_cli import recommendations
 from test_raidsl_config import settings
 from test_raidsl_runner import ScriptedModel, call, final
+from test_raidsl_runner import script as fixture_script
 
 CHAT = 5303412103
 ACCOUNT = 42
@@ -291,7 +294,7 @@ class RaidSLE2ECLITests(unittest.TestCase):
         load.assert_not_called()
         self.assertIn("--allow-llm", output.getvalue())
 
-    def test_cli_once_to_sdk_to_writeback_uses_only_fake_network(self):
+    def test_cli_switch_from_fixture_dry_run_to_live_sends_only_catalog_reply(self):
         import asyncio
         import contextlib
         import io
@@ -305,12 +308,31 @@ class RaidSLE2ECLITests(unittest.TestCase):
             root = Path(tmp)
             path = root / "db"
             with SQLiteInbox(path) as inbox:
-                asyncio.run(inbox.accept(incoming()))
+                asyncio.run(inbox.accept(incoming(text="Can you share masteries for Alure")))
+            argv = [
+                "aenea-telegram",
+                "raidsl-work",
+                "--db",
+                str(path),
+                "--account-id",
+                "42",
+                "--chat-id=-5303412103",
+                "--sender-id",
+                "77",
+                "--allow-llm",
+                "--once",
+            ]
             sdk_agent = agent(root)
+            fixture_agent = RaidSLAgent(
+                load_model_config(settings()), FixtureTools(*load_fixture_services())
+            )
 
             class BoundModel:
+                def __init__(self, agent, scripted):
+                    self.agent, self.scripted = agent, scripted
+
                 async def run(self, question, **kwargs):
-                    return await sdk_agent.run(question, model=model())
+                    return await self.agent.run(question, model=self.scripted)
 
             class ConnectedTelegram(FakeTelegram):
                 async def connect(self):
@@ -326,31 +348,36 @@ class RaidSLE2ECLITests(unittest.TestCase):
             output = io.StringIO()
             cfg = load_config(environment(), session_required=True)
             with (
+                patch("sys.argv", argv),
+                patch.dict("os.environ", {"RAIDSL_CATALOG_BACKEND": "fixture"}),
                 patch(
-                    "sys.argv",
-                    [
-                        "aenea-telegram",
-                        "raidsl-work",
-                        "--db",
-                        str(path),
-                        "--account-id",
-                        "42",
-                        "--chat-id=-5303412103",
-                        "--sender-id",
-                        "77",
-                        "--allow-llm",
-                        "--send",
-                        "--once",
-                    ],
+                    "aenea_telegram.raidsl_cli.load_agent",
+                    return_value=BoundModel(fixture_agent, ScriptedModel(fixture_script())),
                 ),
+                contextlib.redirect_stdout(output),
+            ):
+                main()
+            with SQLiteInbox(path) as inbox:
+                [fixture] = inbox.outbox.due()
+                self.assertIn("TEST FIXTURE", fixture.action.text)
+                self.assertTrue(fixture.dry_run_only)
+                asyncio.run(inbox.accept(incoming(message_id=6)))
+            with (
+                patch("sys.argv", [*argv, "--send"]),
                 patch.dict("os.environ", {"RAIDSL_CATALOG_BACKEND": "cli"}),
-                patch("aenea_telegram.raidsl_cli.load_agent", return_value=BoundModel()),
+                patch(
+                    "aenea_telegram.raidsl_cli.load_agent",
+                    return_value=BoundModel(sdk_agent, model()),
+                ),
                 patch("aenea_telegram.raidsl_cli.load_config", return_value=cfg),
                 patch("aenea_telegram.delivery_cli.TelegramClient", return_value=network),
                 contextlib.redirect_stdout(output),
             ):
                 main()
             self.assertEqual(len(network.requests), 1)
+            self.assertEqual(network.requests[0].reply_to.reply_to_msg_id, 6)
             self.assertIn("Arena Lead", network.requests[0].message)
             self.assertIn("General PVE", network.requests[0].message)
             self.assertIn('"status": "sent"', output.getvalue())
+            with SQLiteInbox(path) as inbox:
+                self.assertEqual(inbox.outbox.get(fixture.action.action_id).attempts, 0)

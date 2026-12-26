@@ -66,6 +66,44 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await worker.process("a", send=True, now=120), "failed")
         self.assertEqual(self.inbox.outbox.get("a").attempts, 3)
 
+    async def test_persisted_cooldown_blocks_same_peer_across_scopes_and_keeps_order(self):
+        outbox = self.inbox.outbox
+        outbox.put(command("part-2"))
+        topic = SendText("topic", "other", TelegramDestination(42, "channel", 123, 3), "topic")
+        outbox.put(topic)
+        outbox.put(
+            SendText("different-chat", "raid", TelegramDestination(42, "channel", 124), "ok")
+        )
+        outbox.put(
+            SendText("different-account", "raid", TelegramDestination(43, "channel", 123), "ok")
+        )
+        topic_scope = DeliveryScope(42, "other", "channel", 123, 3)
+        for now, status in ((100, "retry_wait"), (110, "failed")):
+            worker = DeliveryWorker(outbox, Transport(RetryLater(10)), self.scope, max_attempts=2)
+            self.assertEqual(await worker.process("a", send=True, now=now), status)
+            with SQLiteInbox(self.inbox.path) as reopened:
+                live_rows = reopened.outbox.due(now=now + 9, send=True)
+                self.assertEqual(
+                    [row.action.action_id for row in live_rows],
+                    ["different-chat", "different-account"],
+                )
+                transport = Transport()
+                topic_worker = DeliveryWorker(reopened.outbox, transport, topic_scope)
+                self.assertEqual(
+                    await topic_worker.process("topic", send=True, now=now + 9), "skipped"
+                )
+                self.assertEqual(transport.calls, [])
+                due = reopened.outbox.due(now=now + 10, scope=self.scope, send=True)
+                expected = ["a", "part-2"] if status == "retry_wait" else ["part-2"]
+                self.assertEqual([row.action.action_id for row in due], expected)
+                self.assertEqual(
+                    [
+                        row.action.action_id
+                        for row in reopened.outbox.due(now=now + 10, scope=topic_scope, send=True)
+                    ],
+                    ["topic"],
+                )
+
     async def test_timeout_cancellation_and_unknown_errors_are_uncertain(self):
         for index, error in enumerate(
             (TimeoutError(), OSError("private"), asyncio.CancelledError())

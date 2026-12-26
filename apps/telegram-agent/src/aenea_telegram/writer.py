@@ -83,6 +83,8 @@ class DeliveryWorker:
             return "skipped"
         if not send:
             return "dry_run"
+        if row.dry_run_only:
+            return "denied"
         if self.transport is None:
             raise ValueError("Live delivery requires a transport")
         row = self.outbox.claim(action_id, now=timestamp)

@@ -18,7 +18,22 @@ COLUMNS = {
     "message_id",
     "error_code",
     "attempt_token",
+    "dry_run_only",
 }
+
+# FloodWait applies to the account and peer across scenarios and topics.
+LIVE_ELIGIBLE = """outbox.dry_run_only=0 AND NOT EXISTS (
+    SELECT 1 FROM outbox AS cooldown
+    WHERE cooldown.error_code='rate_limited' AND cooldown.next_attempt_at>?
+      AND json_extract(cooldown.command_json,'$.destination.account_id')
+          =json_extract(outbox.command_json,'$.destination.account_id')
+      AND json_extract(cooldown.command_json,'$.destination.peer.kind')
+          =json_extract(outbox.command_json,'$.destination.peer.kind')
+      AND json_extract(cooldown.command_json,'$.destination.peer.id')
+          =json_extract(outbox.command_json,'$.destination.peer.id')
+)"""
+COOLDOWN_INDEX = """CREATE INDEX outbox_cooldown ON outbox(next_attempt_at)
+                   WHERE error_code='rate_limited'"""
 
 
 def create_schema(connection: sqlite3.Connection) -> None:
@@ -32,9 +47,21 @@ def create_schema(connection: sqlite3.Connection) -> None:
         next_attempt_at REAL NOT NULL DEFAULT 0,
         message_id INTEGER,
         error_code TEXT,
-        attempt_token TEXT
+        attempt_token TEXT,
+        dry_run_only INTEGER NOT NULL DEFAULT 0 CHECK(dry_run_only IN (0,1))
     )""")
     connection.execute("CREATE INDEX outbox_due ON outbox(status,next_attempt_at)")
+    connection.execute(COOLDOWN_INDEX)
+
+
+def migrate_v3(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "ALTER TABLE outbox ADD COLUMN dry_run_only INTEGER NOT NULL DEFAULT 0 "
+        "CHECK(dry_run_only IN (0,1))"
+    )
+    # V3 RaidSL commands did not identify their catalog, so leave them for dry-run.
+    connection.execute("UPDATE outbox SET dry_run_only=1 WHERE action_id GLOB 'raidsl:v1:*'")
+    connection.execute(COOLDOWN_INDEX)
 
 
 def validate_schema(connection: sqlite3.Connection) -> None:
@@ -52,6 +79,7 @@ class Delivery:
     message_id: int | None
     error_code: str | None
     attempt_token: str | None
+    dry_run_only: bool
 
 
 def decode(row) -> Delivery | None:
@@ -66,6 +94,7 @@ def decode(row) -> Delivery | None:
         row["message_id"],
         row["error_code"],
         row["attempt_token"],
+        bool(row["dry_run_only"]),
     )
 
 
@@ -73,22 +102,22 @@ class SQLiteOutbox:
     def __init__(self, connection: sqlite3.Connection):
         self.connection = connection
 
-    def enqueue(self, action: SendText) -> bool:
+    def enqueue(self, action: SendText, *, dry_run_only: bool = False) -> bool:
         """Caller owns transaction: state and outbound intention commit together."""
         if not self.connection.in_transaction:
             raise RuntimeError("enqueue requires an explicit transaction")
         payload = json.dumps(action.to_dict(), ensure_ascii=True, sort_keys=True)
         existing = self.connection.execute(
-            "SELECT command_json FROM outbox WHERE action_id=?", (action.action_id,)
+            "SELECT command_json,dry_run_only FROM outbox WHERE action_id=?", (action.action_id,)
         ).fetchone()
         if existing is not None:
-            if existing[0] != payload:
+            if existing[0] != payload or existing[1] != dry_run_only:
                 raise ValueError("action_id already belongs to a different immutable command")
             return False
         self.connection.execute(
-            """INSERT INTO outbox(action_id,command_json,random_id,status)
-               VALUES (?,?,?,'pending')""",
-            (action.action_id, payload, secrets.randbelow(2**63 - 1) + 1),
+            """INSERT INTO outbox(action_id,command_json,random_id,status,dry_run_only)
+               VALUES (?,?,?,'pending',?)""",
+            (action.action_id, payload, secrets.randbelow(2**63 - 1) + 1, dry_run_only),
         )
         return True
 
@@ -112,12 +141,15 @@ class SQLiteOutbox:
             ).fetchone()
         )
 
-    def due(self, *, now: float | None = None, limit: int = 100, scope=None) -> list[Delivery]:
+    def due(
+        self, *, now: float | None = None, limit: int = 100, scope=None, send: bool = False
+    ) -> list[Delivery]:
         if not 1 <= limit <= 1000:
             raise ValueError("Batch limit must be 1..1000")
         query = """SELECT * FROM outbox WHERE status IN ('pending','retry_wait')
                    AND next_attempt_at<=?"""
-        params = [time.time() if now is None else now]
+        timestamp = time.time() if now is None else now
+        params = [timestamp]
         if scope is not None:
             query += """ AND json_extract(command_json,'$.destination.account_id')=?
                 AND json_extract(command_json,'$.scenario')=?
@@ -127,7 +159,10 @@ class SQLiteOutbox:
             params.extend(
                 (scope.account_id, scope.scenario, scope.peer_kind, scope.peer_id, scope.thread_id)
             )
-        query += " ORDER BY next_attempt_at,rowid LIMIT ?"
+        if send:
+            query += f" AND {LIVE_ELIGIBLE}"
+            params.append(timestamp)
+        query += " ORDER BY rowid LIMIT ?"
         params.append(limit)
         return [decode(row) for row in self.connection.execute(query, params)]
 
@@ -136,10 +171,10 @@ class SQLiteOutbox:
             raise RuntimeError("Delivery must run outside producer transactions")
         token = secrets.token_hex(16)
         cursor = self.connection.execute(
-            """UPDATE outbox SET status='processing',attempts=attempts+1,attempt_token=?,
+            f"""UPDATE outbox SET status='processing',attempts=attempts+1,attempt_token=?,
                error_code=NULL WHERE action_id=? AND status IN ('pending','retry_wait')
-               AND next_attempt_at<=? RETURNING *""",
-            (token, action_id, now),
+               AND next_attempt_at<=? AND {LIVE_ELIGIBLE} RETURNING *""",
+            (token, action_id, now, now),
         )
         row = cursor.fetchone()
         cursor.close()
