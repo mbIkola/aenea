@@ -7,6 +7,7 @@
 - [RaidSL Runner](raidsl-runner.md): Agents SDK, OpenAI, Packet, Ollama и внешний каталог.
 - [RaidSL в Telegram](raidsl-e2e.md): инструкция для dry-run и результаты пилота.
 - [Тестовые сообщения для автосервиса](auto-test-messages.md) на английском.
+- [Офлайн-отбор заявок на автосервис](auto-service-offline.md) и контрольная оценка правил.
 - [Идея локального интерфейса](superpowers/specs/2026-11-24-local-desktop-ui-idea.md): Windows/macOS, визард входа и выбор групп; status: idea to review.
 - [План первоначального scaffold](superpowers/plans/2026-11-23-scaffold.md): историческая запись об уже подготовленном каркасе.
 

@@ -1,0 +1,56 @@
+{"id":"dev-01","expected":"ordinary","text":"Hi everyone! Need some advice with my 2015 VW Golf. There's a strange knocking sound from the front left wheel when braking. Any ideas what it could be before I take it to a mechanic?"}
+{"id":"dev-02","expected":"ordinary","text":"My Mazda won't start. The starter cranks, but the engine won't fire up. Any thoughts on what to check first?"}
+{"id":"dev-03","expected":"ordinary","text":"Got an ABS warning light on my Civic today. Does anyone know the most common cause?"}
+{"id":"dev-04","expected":"high","text":"Looking for recommendations for a reliable mechanic or auto repair shop near Bern. Need to get my Golf checked out."}
+{"id":"dev-05","expected":"ordinary","text":"Quick SOS! My car completely died in the parking lot. Just rapid clicking, won't crank at all. Anyone nearby got jumper cables?"}
+{"id":"dev-06","expected":"ordinary","text":"Anyone got an OBD2 scanner I could borrow today? Need to read an error code before taking my car to the shop."}
+{"id":"dev-07","expected":"ordinary","text":"There's a puddle under my car and the temp gauge went up. Am I safe to drive it to a mechanic tomorrow or should I get it towed?"}
+{"id":"dev-08","expected":"high","text":"Кто возьмётся заменить сцепление на Фокусе?"}
+{"id":"dev-09","expected":"high","text":"Посоветуйте СТО рядом с вокзалом."}
+{"id":"dev-10","expected":"ordinary","text":"Машина не заводится, что проверить?"}
+{"id":"dev-11","expected":"skip","text":"Мастер уже нашёлся, спасибо. Машина не заводится, но завтра её заберут."}
+{"id":"dev-12","expected":"skip","text":"Продаю Гольф. Check Engine горит, цена с учётом этого."}
+{"id":"dev-13","expected":"skip","text":"Продаю колёса, торг у машины."}
+{"id":"dev-14","expected":"skip","text":"Ремонтируем авто любой марки. Запись на диагностику в личку."}
+{"id":"dev-15","expected":"skip","text":"Need a mechanic? We service all makes and models. Book now."}
+{"id":"dev-16","expected":"skip","text":"My car won't start on cold mornings anymore; fixed it myself yesterday."}
+{"id":"dev-17","expected":"ordinary","text":"Мастера не ищу, машина глохнет. Что проверить самому?"}
+{"id":"dev-18","expected":"skip","text":"I don't need a mechanic. Just dropped by to say hi."}
+{"id":"dev-19","expected":"skip","text":"У кого машина синяя? Уберите её от ворот, пожалуйста."}
+{"id":"dev-20","expected":"skip","text":"Срочно! Кто рядом с вокзалом?"}
+{"id":"dev-21","expected":"ordinary","text":"Срочно, машина не заводится!"}
+{"id":"dev-22","expected":"high","text":"Машина не заводится. Кто может приехать и починить?"}
+{"id":"dev-23","expected":"high","text":"Where can I get my brakes replaced this week?"}
+{"id":"dev-24","expected":"skip","text":"Can anyone recommend a mechanic's gloves for gardening?"}
+{"id":"dev-25","expected":"skip","text":"The car starts fine. Taking it on a road trip tomorrow."}
+{"id":"dev-26","expected":"skip","text":"Куплю машину до 5000, желательно с автоматом."}
+{"id":"dev-27","expected":"ordinary","text":"Подскажите, почему руль вибрирует на скорости?"}
+{"id":"dev-28","expected":"high","text":"Кто может отремонтировать коробку на моей Шкоде?"}
+{"id":"dev-29","expected":"skip","text":"Found a mechanic, thanks. The car won't start, but he's coming at six."}
+{"id":"dev-30","expected":"skip","text":"I need a mechanic for my bicycle, any suggestions?"}
+{"id":"dev-31","expected":"skip","text":"Диагностика мотора не нужна, всем спасибо."}
+{"id":"dev-32","expected":"high","text":"Anyone know a decent mechanic around here? My Check Engine light just popped up."}
+{"id":"dev-33","expected":"high","text":"Нашёл мастера по кузову. Теперь ищу автоэлектрика для второй машины."}
+{"id":"dev-34","expected":"ordinary","text":"Я сам починил стартер. Теперь течёт антифриз."}
+{"id":"dev-35","expected":"skip","text":"Is the mechanic open late on Fridays? Asking for the trivia quiz at work."}
+{"id":"dev-36","expected":"ordinary","text":"Any ideas how to reset the service light on my car?"}
+{"id":"pilot-01","expected":"ordinary","text":"URGENT! My Octavia is overheating in traffic. What's the first thing you'd check?"}
+{"id":"pilot-02","expected":"high","text":"Anyone knows a good, honest mechanic who won't charge an arm and a leg? Hearing grinding when I hit the brakes."}
+{"id":"pilot-03","expected":"ordinary","text":"What should I check first? The engine stalls at every red light."}
+{"id":"pilot-04","expected":"high","text":"Нужен автоэлектрик в районе вокзала. Плачу за выезд."}
+{"id":"pilot-05","expected":"skip","text":"Не ищу СТО, просто собираю фотографии старых вывесок."}
+{"id":"pilot-06","expected":"skip","text":"For sale: 2011 Fiesta, runs well except for the check engine light."}
+{"id":"pilot-07","expected":"skip","text":"Только что поменяли аккумулятор, проблема решена. До этого машина не заводилась."}
+{"id":"pilot-08","expected":"skip","text":"Гараж на Лесной ремонтирует двигатели. Свободные окна, звоните."}
+{"id":"pilot-09","expected":"ordinary","text":"Авто дёргается при разгоне. Есть идеи, с чего начать?"}
+{"id":"pilot-10","expected":"skip","text":"We have a bakery next to the auto repair shop. Fresh rolls every day."}
+{"id":"pilot-11","expected":"high","text":"У кого есть контакт толкового моториста? На моей Астре уходит масло."}
+{"id":"pilot-12","expected":"high","text":"Where can I get the clutch replaced on my Civic?"}
+{"id":"pilot-13","expected":"skip","text":"A friend asked me to translate the phrase 'looking for a mechanic'."}
+{"id":"pilot-14","expected":"ordinary","text":"Don't need a garage yet; the engine is overheating. Is it okay to top it up with water?"}
+{"id":"pilot-15","expected":"skip","text":"Need a garage to rent for storing my winter tyres."}
+{"id":"pilot-16","expected":"high","text":"Still got that weird knock. I'll pay someone to come out and take a look at my van tonight."}
+{"id":"pilot-17","expected":"skip","text":"Запрос закрыт, записался на СТО. Жду пятницу."}
+{"id":"pilot-18","expected":"skip","text":"Срочно ищу водителя, надо отвезти меня в аэропорт."}
+{"id":"pilot-19","expected":"ordinary","text":"Check Engine came on again. Does anyone have a code reader I could borrow?"}
+{"id":"pilot-20","expected":"high","text":"Куда отдать Поло на замену ремня ГРМ?"}

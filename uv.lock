@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "aenea",
     "aenea-agents",
+    "aenea-auto-service",
     "aenea-contracts",
     "aenea-raidsl",
     "aenea-telegram-agent",
@@ -44,6 +45,11 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "aenea-contracts", editable = "packages/contracts" }]
+
+[[package]]
+name = "aenea-auto-service"
+version = "0.1.0"
+source = { editable = "apps/auto-service" }
 
 [[package]]
 name = "aenea-contracts"
