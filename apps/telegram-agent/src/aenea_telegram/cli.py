@@ -14,7 +14,11 @@ from aenea_agents import Dispatcher
 from telethon.errors import FloodWaitError
 
 from .config import AppError, load_config
+from .delivery_cli import add_commands
+from .delivery_cli import handle as handle_delivery
 from .inbox import SQLiteInbox
+from .raidsl_cli import add_command as add_raidsl_command
+from .raidsl_cli import handle as handle_raidsl
 from .reader import run
 from .routing import RoutingProcessor, default_hub
 from .session_store import ProtonSessionStore
@@ -66,11 +70,19 @@ def main() -> None:
     route.add_argument("--db", type=Path, required=True)
     route.add_argument("--source-account-id", type=int, required=True)
     route.add_argument("--chat-id", type=int, required=True)
+    add_commands(commands)
+    add_raidsl_command(commands)
     args = parser.parse_args()
     if args.command is None:
         parser.print_help()
         return
     try:
+        if args.command == "raidsl-work":
+            handle_raidsl(args, os.environ, emit_json)
+            return
+        if args.command.startswith("outbox-"):
+            handle_delivery(args, os.environ, emit_json)
+            return
         if args.command == "agents":
             for descriptor in default_hub().descriptors():
                 emit_json(asdict(descriptor))

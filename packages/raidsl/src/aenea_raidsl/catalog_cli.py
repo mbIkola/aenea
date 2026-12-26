@@ -128,6 +128,12 @@ class CatalogCLITools:
 
     def _observe(self, name: str, invoke: Callable, run: RunTools) -> Callable:
         async def observed(context, arguments: str):
+            if name == "get_masteries":
+                # RaidSL reads all modes, then applies its request policy locally.
+                params = json.loads(arguments)
+                params["mode"] = "all"
+                params["include_unvalidated"] = False
+                arguments = json.dumps(params)
             if name == "search_characters":
                 params = json.loads(arguments)
                 limit = params.get("limit", 5)
