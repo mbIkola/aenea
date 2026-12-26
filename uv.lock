@@ -12,6 +12,7 @@ members = [
     "aenea-agents",
     "aenea-auto-service",
     "aenea-contracts",
+    "aenea-desktop",
     "aenea-raidsl",
     "aenea-telegram-agent",
 ]
@@ -55,6 +56,23 @@ source = { editable = "apps/auto-service" }
 name = "aenea-contracts"
 version = "0.1.0"
 source = { editable = "packages/contracts" }
+
+[[package]]
+name = "aenea-desktop"
+version = "0.1.0"
+source = { editable = "apps/desktop" }
+dependencies = [
+    { name = "aenea-auto-service" },
+    { name = "aenea-contracts" },
+    { name = "aenea-telegram-agent" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aenea-auto-service", editable = "apps/auto-service" },
+    { name = "aenea-contracts", editable = "packages/contracts" },
+    { name = "aenea-telegram-agent", editable = "apps/telegram-agent" },
+]
 
 [[package]]
 name = "aenea-raidsl"
